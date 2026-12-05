@@ -991,9 +991,9 @@ describe("custom indicators", () => {
     });
   });
 
-  it("forwards pointKind and aggregatePeriod on large append and replace uploads", async () => {
-    const points = Array.from({ length: 20_000 }, (_, index) => ({
-      timestamp: `2024-04-${String((index % 28) + 1).padStart(2, "0")}T00:00:00Z`,
+  it("materializes period_aggregate availability into JSONL for large append and replace uploads without sending dead upload ticket fields", async () => {
+    const quarterPoints = Array.from({ length: 20_000 }, (_, index) => ({
+      timestamp: "2024-04-01T00:00:00Z",
       value: index,
       ticker: `TCK${String(index).padStart(5, "0")}`,
     }));
@@ -1007,17 +1007,29 @@ describe("custom indicators", () => {
       },
       { operation: { id: "job-append-pk", status: "queued" } },
       { operation: { id: "job-append-pk", status: "completed" } },
-      { indicator: { customIndicatorId: "ci-1", pointCount: points.length } },
+      { indicator: { customIndicatorId: "ci-1", pointCount: quarterPoints.length } },
     ]);
     const appendClient = new NexusTradeClient({ transport: appendTransport });
-    await appendClient.appendCustomIndicatorPoints("ci-1", points, {
+    await appendClient.appendCustomIndicatorPoints("ci-1", quarterPoints, {
       idempotencyKey: "append-pk-v1",
       pointKind: "period_aggregate",
-      aggregatePeriod: "1d",
+      aggregatePeriod: "1q",
     });
-    assert.equal(appendTransport.calls[0].body?.pointKind, "period_aggregate");
-    assert.equal(appendTransport.calls[0].body?.aggregatePeriod, "1d");
+    const firstAppendRow = JSON.parse(
+      new TextDecoder().decode(appendTransport.uploads[0].data).split("\n")[0]
+    ) as Record<string, unknown>;
+    assert.equal(firstAppendRow.availableAt, "2024-07-01T00:00:00.000Z");
+    assert.equal("pointKind" in (appendTransport.calls[0].body ?? {}), false);
+    assert.equal(
+      "aggregatePeriod" in (appendTransport.calls[0].body ?? {}),
+      false
+    );
 
+    const dailyPoints = Array.from({ length: 20_000 }, (_, index) => ({
+      timestamp: `2024-04-${String((index % 28) + 1).padStart(2, "0")}T00:00:00Z`,
+      value: index,
+      ticker: `TCK${String(index).padStart(5, "0")}`,
+    }));
     const replaceTransport = new UploadingTransport([
       {
         ticket: {
@@ -1028,17 +1040,24 @@ describe("custom indicators", () => {
       },
       { operation: { id: "job-replace-pk", status: "queued" } },
       { operation: { id: "job-replace-pk", status: "completed" } },
-      { indicator: { customIndicatorId: "ci-1", pointCount: points.length } },
+      { indicator: { customIndicatorId: "ci-1", pointCount: dailyPoints.length } },
     ]);
     const replaceClient = new NexusTradeClient({ transport: replaceTransport });
-    await replaceClient.replaceCustomIndicatorPoints("ci-1", points, {
+    await replaceClient.replaceCustomIndicatorPoints("ci-1", dailyPoints, {
       idempotencyKey: "replace-pk-v1",
       allowShrink: true,
       pointKind: "period_aggregate",
       aggregatePeriod: "1d",
     });
-    assert.equal(replaceTransport.calls[0].body?.pointKind, "period_aggregate");
-    assert.equal(replaceTransport.calls[0].body?.aggregatePeriod, "1d");
+    const firstReplaceRow = JSON.parse(
+      new TextDecoder().decode(replaceTransport.uploads[0].data).split("\n")[0]
+    ) as Record<string, unknown>;
+    assert.equal(firstReplaceRow.availableAt, "2024-04-02T00:00:00.000Z");
+    assert.equal("pointKind" in (replaceTransport.calls[0].body ?? {}), false);
+    assert.equal(
+      "aggregatePeriod" in (replaceTransport.calls[0].body ?? {}),
+      false
+    );
     assert.equal(replaceTransport.calls[0].body?.mode, "replace");
   });
 });
@@ -1179,7 +1198,7 @@ describe("Wave 2 SDK hardening regressions", () => {
     );
   });
 
-  it("rejects dot traversal segments in encodePathSegment and HttpTransport", async () => {
+  it("rejects raw and percent-encoded dot traversal segments while allowing legitimate opaque IDs", async () => {
     for (const bad of ["", ".", ".."]) {
       assert.throws(() => encodePathSegment(bad), /Invalid path segment/);
     }
@@ -1187,14 +1206,51 @@ describe("Wave 2 SDK hardening regressions", () => {
       apiKey: "sk-test",
       baseUrl: "https://api.example/api/v1",
     });
-    await assert.rejects(
-      () => transport.request("GET", "portfolios/../secret"),
-      /traversal segments/
-    );
-    await assert.rejects(
-      () => transport.getPublicApi("political-disclosures/./trades"),
-      /traversal segments/
-    );
+    for (const badPath of [
+      "portfolios/../secret",
+      "portfolios/%2e/admin",
+      "portfolios/%2e%2e/admin",
+      "portfolios/%2E%2E/admin",
+      "portfolios/.%2e/admin",
+      "portfolios/%2e./admin",
+    ]) {
+      await assert.rejects(
+        () => transport.request("GET", badPath),
+        /traversal segments/
+      );
+    }
+    for (const badPublicPath of [
+      "political-disclosures/./trades",
+      "political-disclosures/%2E%2E/secret",
+      "political-disclosures/%2e%2e/secret",
+    ]) {
+      await assert.rejects(
+        () => transport.getPublicApi(badPublicPath),
+        /traversal segments/
+      );
+    }
+
+    // Legitimate opaque IDs (including double-encoded literal "%2e%2e" -> "%252e%252e"
+    // and dotted IDs like "p.123") are allowed.
+    const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      requestedUrls.push(String(input));
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof globalThis.fetch;
+    try {
+      await transport.request("GET", `portfolios/${encodePathSegment("%2e%2e")}`);
+      await transport.request("GET", `portfolios/${encodePathSegment("p.123")}`);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+    assert.deepEqual(requestedUrls, [
+      "https://api.example/api/v1/nexustrade/portfolios/%252e%252e",
+      "https://api.example/api/v1/nexustrade/portfolios/p.123",
+    ]);
   });
 
   it("validates timeoutSeconds and pollIntervalSeconds in connectBrokerage", async () => {

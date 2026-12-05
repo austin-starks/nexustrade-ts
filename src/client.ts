@@ -952,10 +952,24 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const PERCENT_ENCODED_DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
 function assertNoTraversalSegments(path: string): void {
   const pathOnly = path.split(/[?#]/, 1)[0];
   for (const segment of pathOnly.split("/")) {
-    if (segment === "." || segment === "..") {
+    let decoded = segment;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      // Leave malformed percent-escapes to the regex check below.
+    }
+    if (
+      segment === "." ||
+      segment === ".." ||
+      decoded === "." ||
+      decoded === ".." ||
+      PERCENT_ENCODED_DOT_SEGMENT.test(segment)
+    ) {
       throw new Error(
         `Path must not contain "." or ".." traversal segments: ${JSON.stringify(
           path
@@ -1754,8 +1768,7 @@ export class NexusTradeClient {
     const upload = await this.uploadCustomIndicatorPoints(
       customIndicatorId,
       normalized,
-      options.idempotencyKey,
-      { pointKind, aggregatePeriod }
+      options.idempotencyKey
     );
     return {
       ...(await this.getCustomIndicator(customIndicatorId)),
@@ -1854,11 +1867,7 @@ export class NexusTradeClient {
     const upload = await this.uploadCustomIndicatorPoints(
       customIndicatorId,
       normalized,
-      options.idempotencyKey,
-      {
-        pointKind: options.pointKind,
-        aggregatePeriod: options.aggregatePeriod,
-      }
+      options.idempotencyKey
     );
     return {
       ...(await this.getCustomIndicator(customIndicatorId)),
@@ -1908,12 +1917,7 @@ export class NexusTradeClient {
       customIndicatorId,
       normalized,
       options.idempotencyKey,
-      {
-        mode: "replace",
-        allowShrink: options.allowShrink === true,
-        pointKind: options.pointKind,
-        aggregatePeriod: options.aggregatePeriod,
-      }
+      { mode: "replace", allowShrink: options.allowShrink === true }
     );
     return {
       ...(await this.getCustomIndicator(customIndicatorId)),
@@ -1975,8 +1979,6 @@ export class NexusTradeClient {
       sizeBytes?: number;
       mode?: "append" | "replace";
       allowShrink?: boolean;
-      pointKind?: IndicatorPointKind;
-      aggregatePeriod?: IndicatorAggregatePeriod;
     }
   ): Promise<JsonObject> {
     const body: JsonObject = {
@@ -1989,10 +1991,6 @@ export class NexusTradeClient {
     if (options.mode !== undefined) body.mode = options.mode;
     if (options.allowShrink !== undefined)
       body.allowShrink = options.allowShrink;
-    if (options.pointKind !== undefined) body.pointKind = options.pointKind;
-    if (options.aggregatePeriod !== undefined) {
-      body.aggregatePeriod = options.aggregatePeriod;
-    }
     const response = await this.transport.request(
       "POST",
       `custom-indicators/${encodePathSegment(customIndicatorId)}/uploads`,
@@ -2056,12 +2054,7 @@ export class NexusTradeClient {
     customIndicatorId: string,
     points: ReadonlyArray<JsonObject>,
     idempotencyKey: string,
-    options: {
-      mode?: "append" | "replace";
-      allowShrink?: boolean;
-      pointKind?: IndicatorPointKind;
-      aggregatePeriod?: IndicatorAggregatePeriod;
-    } = {}
+    options: { mode?: "append" | "replace"; allowShrink?: boolean } = {}
   ): Promise<JsonObject> {
     const payload = pointsJsonl(points);
     if (payload.length > MAX_UPLOAD_BYTES) {
@@ -2085,8 +2078,6 @@ export class NexusTradeClient {
       idempotencyKey,
       mode: options.mode,
       allowShrink: options.allowShrink,
-      pointKind: options.pointKind,
-      aggregatePeriod: options.aggregatePeriod,
     });
     const jobId = String(ticket.jobId);
     // No upload URL means this batch already reached the server on an earlier
