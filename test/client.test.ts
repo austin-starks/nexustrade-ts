@@ -1017,7 +1017,7 @@ describe("custom indicators", () => {
     });
     const firstAppendRow = JSON.parse(
       new TextDecoder().decode(appendTransport.uploads[0].data).split("\n")[0]
-    ) as Record<string, unknown>;
+    ) as JsonObject;
     assert.equal(firstAppendRow.availableAt, "2024-07-01T00:00:00.000Z");
     assert.equal("pointKind" in (appendTransport.calls[0].body ?? {}), false);
     assert.equal(
@@ -1051,7 +1051,7 @@ describe("custom indicators", () => {
     });
     const firstReplaceRow = JSON.parse(
       new TextDecoder().decode(replaceTransport.uploads[0].data).split("\n")[0]
-    ) as Record<string, unknown>;
+    ) as JsonObject;
     assert.equal(firstReplaceRow.availableAt, "2024-04-02T00:00:00.000Z");
     assert.equal("pointKind" in (replaceTransport.calls[0].body ?? {}), false);
     assert.equal(
@@ -1063,7 +1063,7 @@ describe("custom indicators", () => {
 });
 
 describe("Wave 2 SDK hardening regressions", () => {
-  it("refuses previewOnly, forceNewRun, and unknown builder args instead of silently launching a backtest", async () => {
+  it("refuses previewOnly, forceNewRun, and unrecognized builder args instead of silently launching a backtest", async () => {
     const transport = new FakeTransport([]);
     const client = new NexusTradeClient({ transport });
     const book = portfolio("Book", [
@@ -1080,7 +1080,7 @@ describe("Wave 2 SDK hardening regressions", () => {
           }),
           { idempotencyKey: "bt-preview" }
         ),
-      (err: unknown) =>
+      (err) =>
         err instanceof UnsupportedBacktestOptionError &&
         err.unsupportedOptions.includes("preview_only")
     );
@@ -1094,7 +1094,7 @@ describe("Wave 2 SDK hardening regressions", () => {
           }),
           { idempotencyKey: "bt-force" }
         ),
-      (err: unknown) =>
+      (err) =>
         err instanceof UnsupportedBacktestOptionError &&
         err.unsupportedOptions.includes("force_new_run")
     );
@@ -1110,9 +1110,9 @@ describe("Wave 2 SDK hardening regressions", () => {
               future_unforwarded_flag: true,
             },
           },
-          { idempotencyKey: "bt-unknown" }
+          { idempotencyKey: "bt-unrecognized" }
         ),
-      (err: unknown) =>
+      (err) =>
         err instanceof UnsupportedBacktestOptionError &&
         err.unsupportedOptions.includes("future_unforwarded_flag")
     );
@@ -1176,7 +1176,7 @@ describe("Wave 2 SDK hardening regressions", () => {
           "op-expired",
           { timeoutSeconds: 1, pollIntervalSeconds: 0 }
         ),
-      (err: unknown) =>
+      (err) =>
         err instanceof NexusTradeWorkspaceSessionExpiredError &&
         err.operationId === "op-expired" &&
         err.message === "workspace_session_expired: session expired"
@@ -1191,7 +1191,7 @@ describe("Wave 2 SDK hardening regressions", () => {
           "op-403",
           { timeoutSeconds: 1, pollIntervalSeconds: 0 }
         ),
-      (err: unknown) =>
+      (err) =>
         err instanceof NexusTradeApiError &&
         err.operationId === "op-403" &&
         err.message === "forbidden: no access"

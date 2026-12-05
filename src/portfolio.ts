@@ -88,6 +88,20 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function parseAuthoredDeploymentTiming(
+  value: JsonValue | undefined,
+): AuthoredDeploymentTiming | undefined {
+  if (
+    !isJsonObject(value) ||
+    (value.frequency !== "Constant" && value.frequency !== "OpenClose")
+  ) {
+    return undefined;
+  }
+  const result: AuthoredDeploymentTiming = { frequency: value.frequency };
+  Object.assign(result, value);
+  return result;
+}
+
 function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
@@ -293,8 +307,9 @@ export class PortfolioHandle implements Portfolio {
     if (record.cashSettlement === "T1" || record.cashSettlement === null) {
       this.cashSettlement = record.cashSettlement;
     }
-    if (isJsonObject(record.deployment)) {
-      this.deployment = record.deployment as unknown as AuthoredDeploymentTiming;
+    const parsedDeployment = parseAuthoredDeploymentTiming(record.deployment);
+    if (parsedDeployment !== undefined) {
+      this.deployment = parsedDeployment;
     }
     if (
       record.type === "paper" ||
@@ -375,7 +390,11 @@ export class PortfolioHandle implements Portfolio {
       body.cashSettlement = this.cashSettlement;
     }
     if (this.deployment !== undefined) {
-      body.deployment = this.deployment as unknown as JsonObject;
+      const deployment: JsonObject = { frequency: this.deployment.frequency };
+      for (const [depKey, depVal] of Object.entries(this.deployment)) {
+        if (depVal !== undefined) deployment[depKey] = depVal as JsonValue;
+      }
+      body.deployment = deployment;
     }
     if (this.type !== undefined) body.type = this.type;
     if (this.isActive !== undefined) body.isActive = this.isActive;
