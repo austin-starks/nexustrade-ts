@@ -3,8 +3,13 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  HttpTransport,
   NexusTradeApiError,
   NexusTradeClient,
+  NexusTradeWorkspaceSessionExpiredError,
+  UnsupportedBacktestOptionError,
+  encodePathSegment,
+  waitForOperation,
   type JsonObject,
   type PortfolioEditOperation,
   type RequestOptions,
@@ -12,9 +17,11 @@ import {
 } from "../src/client.ts";
 import {
   always,
+  backtest,
   buy,
   goodForDay,
   limitOrder,
+  portfolio,
   stockAsset,
   strategy,
   unitPriceLimit,
@@ -982,5 +989,254 @@ describe("custom indicators", () => {
       mode: "replace",
       allowShrink: true,
     });
+  });
+
+  it("forwards pointKind and aggregatePeriod on large append and replace uploads", async () => {
+    const points = Array.from({ length: 20_000 }, (_, index) => ({
+      timestamp: `2024-04-${String((index % 28) + 1).padStart(2, "0")}T00:00:00Z`,
+      value: index,
+      ticker: `TCK${String(index).padStart(5, "0")}`,
+    }));
+    const appendTransport = new UploadingTransport([
+      {
+        ticket: {
+          jobId: "job-append-pk",
+          uploadUrl: "https://storage.example/append-pk",
+          headers: { "Content-Type": "application/x-ndjson" },
+        },
+      },
+      { operation: { id: "job-append-pk", status: "queued" } },
+      { operation: { id: "job-append-pk", status: "completed" } },
+      { indicator: { customIndicatorId: "ci-1", pointCount: points.length } },
+    ]);
+    const appendClient = new NexusTradeClient({ transport: appendTransport });
+    await appendClient.appendCustomIndicatorPoints("ci-1", points, {
+      idempotencyKey: "append-pk-v1",
+      pointKind: "period_aggregate",
+      aggregatePeriod: "1d",
+    });
+    assert.equal(appendTransport.calls[0].body?.pointKind, "period_aggregate");
+    assert.equal(appendTransport.calls[0].body?.aggregatePeriod, "1d");
+
+    const replaceTransport = new UploadingTransport([
+      {
+        ticket: {
+          jobId: "job-replace-pk",
+          uploadUrl: "https://storage.example/replace-pk",
+          headers: { "Content-Type": "application/x-ndjson" },
+        },
+      },
+      { operation: { id: "job-replace-pk", status: "queued" } },
+      { operation: { id: "job-replace-pk", status: "completed" } },
+      { indicator: { customIndicatorId: "ci-1", pointCount: points.length } },
+    ]);
+    const replaceClient = new NexusTradeClient({ transport: replaceTransport });
+    await replaceClient.replaceCustomIndicatorPoints("ci-1", points, {
+      idempotencyKey: "replace-pk-v1",
+      allowShrink: true,
+      pointKind: "period_aggregate",
+      aggregatePeriod: "1d",
+    });
+    assert.equal(replaceTransport.calls[0].body?.pointKind, "period_aggregate");
+    assert.equal(replaceTransport.calls[0].body?.aggregatePeriod, "1d");
+    assert.equal(replaceTransport.calls[0].body?.mode, "replace");
+  });
+});
+
+describe("Wave 2 SDK hardening regressions", () => {
+  it("refuses previewOnly, forceNewRun, and unknown builder args instead of silently launching a backtest", async () => {
+    const transport = new FakeTransport([]);
+    const client = new NexusTradeClient({ transport });
+    const book = portfolio("Book", [
+      strategy("Buy", always(), buy(stockAsset("SPY"), 100)),
+    ]);
+
+    await assert.rejects(
+      () =>
+        client.createBacktest(
+          backtest(book, {
+            startDate: "2024-01-01",
+            endDate: "2024-12-31",
+            previewOnly: true,
+          }),
+          { idempotencyKey: "bt-preview" }
+        ),
+      (err: unknown) =>
+        err instanceof UnsupportedBacktestOptionError &&
+        err.unsupportedOptions.includes("preview_only")
+    );
+    await assert.rejects(
+      () =>
+        client.createBacktest(
+          backtest(book, {
+            startDate: "2024-01-01",
+            endDate: "2024-12-31",
+            forceNewRun: true,
+          }),
+          { idempotencyKey: "bt-force" }
+        ),
+      (err: unknown) =>
+        err instanceof UnsupportedBacktestOptionError &&
+        err.unsupportedOptions.includes("force_new_run")
+    );
+    await assert.rejects(
+      () =>
+        client.createBacktest(
+          {
+            tool: "backtest_portfolio",
+            portfolio: book.toJSON(),
+            args: {
+              start_date: "2024-01-01",
+              end_date: "2024-12-31",
+              future_unforwarded_flag: true,
+            },
+          },
+          { idempotencyKey: "bt-unknown" }
+        ),
+      (err: unknown) =>
+        err instanceof UnsupportedBacktestOptionError &&
+        err.unsupportedOptions.includes("future_unforwarded_flag")
+    );
+    await assert.rejects(
+      () =>
+        client.createBacktest(
+          {
+            portfolioId: "p-1",
+            startDate: "2024-01-01",
+            endDate: "2024-12-31",
+            previewOnly: true,
+          },
+          { idempotencyKey: "bt-raw-preview" }
+        ),
+      UnsupportedBacktestOptionError
+    );
+    assert.equal(transport.calls.length, 0);
+  });
+
+  it("forwards dividendPolicy and serializes PortfolioHandle cleanly in createBacktest", async () => {
+    const transport = new FakeTransport([
+      { operations: [{ id: "bt-div-1", kind: "backtest", status: "queued" }] },
+    ]);
+    const client = new NexusTradeClient({ transport });
+    const book = portfolio(
+      "DivBook",
+      [strategy("Buy", always(), buy(stockAsset("SPY"), 100))],
+      {
+        cashSettlement: "T1",
+        deployment: { frequency: "OpenClose" },
+      }
+    );
+
+    await client.createBacktest(
+      backtest(book, {
+        startDate: "2024-01-01",
+        endDate: "2024-12-31",
+        dividendPolicy: "reinvest",
+      }),
+      { idempotencyKey: "bt-div-v1" }
+    );
+
+    const submitted = (transport.calls[0].body?.backtests as JsonObject[])[0];
+    assert.equal(submitted.dividendPolicy, "reinvest");
+    const submittedPortfolio = submitted.portfolio as JsonObject;
+    assert.equal("id" in submittedPortfolio, false);
+    assert.equal(submittedPortfolio.cashSettlement, "T1");
+    assert.deepEqual(submittedPortfolio.deployment, { frequency: "OpenClose" });
+  });
+
+  it("preserves NexusTradeWorkspaceSessionExpiredError and avoids doubled code prefix in waitForOperation", async () => {
+    await assert.rejects(
+      () =>
+        waitForOperation(
+          async () => {
+            throw new NexusTradeWorkspaceSessionExpiredError(
+              401,
+              "session expired"
+            );
+          },
+          "op-expired",
+          { timeoutSeconds: 1, pollIntervalSeconds: 0 }
+        ),
+      (err: unknown) =>
+        err instanceof NexusTradeWorkspaceSessionExpiredError &&
+        err.operationId === "op-expired" &&
+        err.message === "workspace_session_expired: session expired"
+    );
+
+    await assert.rejects(
+      () =>
+        waitForOperation(
+          async () => {
+            throw new NexusTradeApiError(403, "forbidden", "no access");
+          },
+          "op-403",
+          { timeoutSeconds: 1, pollIntervalSeconds: 0 }
+        ),
+      (err: unknown) =>
+        err instanceof NexusTradeApiError &&
+        err.operationId === "op-403" &&
+        err.message === "forbidden: no access"
+    );
+  });
+
+  it("rejects dot traversal segments in encodePathSegment and HttpTransport", async () => {
+    for (const bad of ["", ".", ".."]) {
+      assert.throws(() => encodePathSegment(bad), /Invalid path segment/);
+    }
+    const transport = new HttpTransport({
+      apiKey: "sk-test",
+      baseUrl: "https://api.example/api/v1",
+    });
+    await assert.rejects(
+      () => transport.request("GET", "portfolios/../secret"),
+      /traversal segments/
+    );
+    await assert.rejects(
+      () => transport.getPublicApi("political-disclosures/./trades"),
+      /traversal segments/
+    );
+  });
+
+  it("validates timeoutSeconds and pollIntervalSeconds in connectBrokerage", async () => {
+    const transport = new FakeTransport([
+      { brokerage: { connected: false, connectUrl: "https://nexustrade.io/connect" } },
+      { brokerage: { connected: false, connectUrl: "https://nexustrade.io/connect" } },
+      { brokerage: { connected: false, connectUrl: "https://nexustrade.io/connect" } },
+      { brokerage: { connected: false, connectUrl: "https://nexustrade.io/connect" } },
+    ]);
+    const client = new NexusTradeClient({ transport });
+    await assert.rejects(
+      () =>
+        client.connectBrokerage("alpaca", {
+          wait: true,
+          timeoutSeconds: Number.NaN,
+        }),
+      /timeoutSeconds must be positive/
+    );
+    await assert.rejects(
+      () =>
+        client.connectBrokerage("alpaca", {
+          wait: true,
+          timeoutSeconds: Number.POSITIVE_INFINITY,
+        }),
+      /timeoutSeconds must be positive/
+    );
+    await assert.rejects(
+      () =>
+        client.connectBrokerage("alpaca", {
+          wait: true,
+          timeoutSeconds: 0,
+        }),
+      /timeoutSeconds must be positive/
+    );
+    await assert.rejects(
+      () =>
+        client.connectBrokerage("alpaca", {
+          wait: true,
+          timeoutSeconds: 5,
+          pollIntervalSeconds: Number.NaN,
+        }),
+      /pollIntervalSeconds must not be negative/
+    );
   });
 });

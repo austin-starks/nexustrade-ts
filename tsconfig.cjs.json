@@ -10,7 +10,7 @@
     // tsc rewrites the extension to .js on emit.
     "rewriteRelativeImportExtensions": true,
     "noEmit": false,
-    "declaration": false,
+    "declaration": true,
     "declarationMap": false,
     "sourceMap": false
   },

@@ -12,10 +12,13 @@
 import {
   NexusTradeApiError,
   NO_HTTP_STATUS,
+  encodePathSegment,
   type JsonObject,
+  type JsonValue,
   type Transport,
 } from "./client.ts";
 import type {
+  AuthoredDeploymentTiming,
   AuthoredPortfolioPolicy,
   AuthoredStockEligibility,
   DividendPolicy,
@@ -169,14 +172,36 @@ function authorableEligibility(
   };
 }
 
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value);
-}
+const KNOWN_PORTFOLIO_KEYS = new Set<string>([
+  "id",
+  "portfolioId",
+  "name",
+  "initialValue",
+  "cash",
+  "buyingPower",
+  "strategies",
+  "main",
+  "supportsFractionalShares",
+  "supportsCrypto",
+  "alertsEnabled",
+  "dividendPolicy",
+  "cashSettlement",
+  "deployment",
+  "type",
+  "isActive",
+  "strategyNames",
+  "createdAt",
+  "updatedAt",
+  "brokerage",
+  "policy",
+]);
 
 /** Runtime portfolio object. Implements the generated `Portfolio` shape. */
 export class PortfolioHandle implements Portfolio {
   name: string;
   initialValue?: number;
+  cash?: number;
+  buyingPower?: number;
   strategies: Strategy[];
   main?: boolean;
   supportsFractionalShares?: boolean;
@@ -184,6 +209,9 @@ export class PortfolioHandle implements Portfolio {
   alertsEnabled?: boolean;
   /** "cash" (the default when omitted) or "reinvest". */
   dividendPolicy?: DividendPolicy;
+  /** Cash-only T+1 proceeds. */
+  cashSettlement?: Portfolio["cashSettlement"];
+  deployment?: AuthoredDeploymentTiming;
 
   /** Chat draft id after `save()`, or fetched portfolio id. Not serialized. */
   id: string | null = null;
@@ -237,6 +265,12 @@ export class PortfolioHandle implements Portfolio {
     if (typeof record.initialValue === "number") {
       this.initialValue = record.initialValue;
     }
+    if (typeof record.cash === "number") {
+      this.cash = record.cash;
+    }
+    if (typeof record.buyingPower === "number") {
+      this.buyingPower = record.buyingPower;
+    }
     this.strategies = Array.isArray(record.strategies)
       ? (record.strategies.filter(
           (s): s is JsonObject =>
@@ -255,6 +289,12 @@ export class PortfolioHandle implements Portfolio {
     }
     if (record.dividendPolicy === "cash" || record.dividendPolicy === "reinvest") {
       this.dividendPolicy = record.dividendPolicy;
+    }
+    if (record.cashSettlement === "T1" || record.cashSettlement === null) {
+      this.cashSettlement = record.cashSettlement;
+    }
+    if (isJsonObject(record.deployment)) {
+      this.deployment = record.deployment as unknown as AuthoredDeploymentTiming;
     }
     if (
       record.type === "paper" ||
@@ -277,29 +317,19 @@ export class PortfolioHandle implements Portfolio {
     }
 
     for (const [key, value] of Object.entries(record)) {
+      if (KNOWN_PORTFOLIO_KEYS.has(key)) {
+        continue;
+      }
+      // Hostile wire keys must never replace the prototype or shadow prototype
+      // methods/getters (`toJSON`, `save`, `deploy`, `backtest`, `policy`, ...).
       if (
-        key === "name" ||
-        key === "initialValue" ||
-        key === "strategies" ||
-        key === "main" ||
-        key === "supportsFractionalShares" ||
-        key === "supportsCrypto" ||
-        key === "alertsEnabled" ||
-        key === "dividendPolicy" ||
-        key === "type" ||
-        key === "isActive" ||
-        key === "strategyNames" ||
-        key === "createdAt" ||
-        key === "updatedAt" ||
-        key === "brokerage" ||
-        key === "policy"
+        key === "__proto__" ||
+        key === "constructor" ||
+        key === "prototype" ||
+        key in PortfolioHandle.prototype
       ) {
         continue;
       }
-      // `__proto__`/`constructor` arrive as own enumerable keys from
-      // JSON.parse; assigning them replaces the instance prototype and the
-      // handle silently loses save/deploy/toJSON.
-      if (key === "__proto__" || key === "constructor") continue;
       Object.defineProperty(this, key, {
         value,
         writable: true,
@@ -326,6 +356,8 @@ export class PortfolioHandle implements Portfolio {
       strategies: this.strategies as unknown as JsonObject[],
     };
     if (this.initialValue !== undefined) body.initialValue = this.initialValue;
+    if (this.cash !== undefined) body.cash = this.cash;
+    if (this.buyingPower !== undefined) body.buyingPower = this.buyingPower;
     if (this.main !== undefined) body.main = this.main;
     if (this.supportsFractionalShares !== undefined) {
       body.supportsFractionalShares = this.supportsFractionalShares;
@@ -339,6 +371,12 @@ export class PortfolioHandle implements Portfolio {
     if (this.dividendPolicy !== undefined) {
       body.dividendPolicy = this.dividendPolicy;
     }
+    if (this.cashSettlement !== undefined) {
+      body.cashSettlement = this.cashSettlement;
+    }
+    if (this.deployment !== undefined) {
+      body.deployment = this.deployment as unknown as JsonObject;
+    }
     if (this.type !== undefined) body.type = this.type;
     if (this.isActive !== undefined) body.isActive = this.isActive;
     if (this.strategyNames !== undefined) {
@@ -349,6 +387,20 @@ export class PortfolioHandle implements Portfolio {
     if (this.brokerage !== undefined) body.brokerage = this.brokerage;
     const authored = this.authoredPolicy;
     if (authored) body.policy = authored as unknown as JsonObject;
+    for (const [key, value] of Object.entries(this)) {
+      if (
+        KNOWN_PORTFOLIO_KEYS.has(key) ||
+        key === "__proto__" ||
+        key === "constructor" ||
+        key === "prototype" ||
+        key in PortfolioHandle.prototype ||
+        value === undefined ||
+        typeof value === "function"
+      ) {
+        continue;
+      }
+      body[key] = value as JsonValue;
+    }
     return body;
   }
 
@@ -356,7 +408,7 @@ export class PortfolioHandle implements Portfolio {
     if (transport) return transport;
     if (this.#transport) return this.#transport;
     // Lazy: avoids importing NexusTradeClient at module load (cycle with client).
-    const { NexusTradeClient, clientTransport } = await import("./client.js");
+    const { NexusTradeClient, clientTransport } = await import("./client.ts");
     this.#transport = clientTransport(NexusTradeClient.fromEnvironment());
     return this.#transport;
   }

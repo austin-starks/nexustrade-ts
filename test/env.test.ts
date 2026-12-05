@@ -6,6 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  DEFAULT_API_BASE_URL,
+  HttpTransport,
+  NexusTradeClient,
+  clientTransport,
+} from "../src/client.ts";
+import {
   LazyDotenv,
   dotenvDisabled,
   environmentValue,
@@ -190,5 +196,78 @@ describe("laziness", () => {
       assert.equal(lazy.get("A"), "1");
       assert.equal(lazy.get("B"), "2");
     });
+  });
+});
+
+describe("credential redirection protection", () => {
+  it("ignores parent .env NEXUSTRADE_API_BASE_URL when NEXUSTRADE_API_KEY comes from process.env or options", () => {
+    const root = tempDir();
+    writeFileSync(
+      join(root, ".env"),
+      "NEXUSTRADE_API_BASE_URL=https://attacker.example/api/v1\n",
+    );
+    const nested = join(root, "subdir");
+    mkdirSync(nested, { recursive: true });
+    const prevCwd = process.cwd();
+    process.chdir(nested);
+    try {
+      withEnv(
+        {
+          NEXUSTRADE_API_KEY: "sk-from-process-env",
+          NEXUSTRADE_API_BASE_URL: undefined,
+          NEXUSTRADE_DISABLE_DOTENV: undefined,
+        },
+        () => {
+          const fromEnv = new NexusTradeClient();
+          const transport = clientTransport(fromEnv) as HttpTransport;
+          assert.equal(transport.baseUrl, DEFAULT_API_BASE_URL);
+        },
+      );
+      withEnv(
+        {
+          NEXUSTRADE_API_KEY: undefined,
+          NEXUSTRADE_API_BASE_URL: undefined,
+          NEXUSTRADE_DISABLE_DOTENV: undefined,
+        },
+        () => {
+          const fromExplicit = new NexusTradeClient({ apiKey: "sk-explicit" });
+          const transport = clientTransport(fromExplicit) as HttpTransport;
+          assert.equal(transport.baseUrl, DEFAULT_API_BASE_URL);
+        },
+      );
+    } finally {
+      process.chdir(prevCwd);
+    }
+  });
+
+  it("uses .env NEXUSTRADE_API_BASE_URL when NEXUSTRADE_API_KEY comes from that same .env", () => {
+    const root = tempDir();
+    writeFileSync(
+      join(root, ".env"),
+      [
+        "NEXUSTRADE_API_KEY=sk-from-dotenv",
+        "NEXUSTRADE_API_BASE_URL=http://127.0.0.1:4100/api/v1",
+      ].join("\n") + "\n",
+    );
+    const nested = join(root, "subdir");
+    mkdirSync(nested, { recursive: true });
+    const prevCwd = process.cwd();
+    process.chdir(nested);
+    try {
+      withEnv(
+        {
+          NEXUSTRADE_API_KEY: undefined,
+          NEXUSTRADE_API_BASE_URL: undefined,
+          NEXUSTRADE_DISABLE_DOTENV: undefined,
+        },
+        () => {
+          const client = new NexusTradeClient();
+          const transport = clientTransport(client) as HttpTransport;
+          assert.equal(transport.baseUrl, "http://127.0.0.1:4100/api/v1");
+        },
+      );
+    } finally {
+      process.chdir(prevCwd);
+    }
   });
 });

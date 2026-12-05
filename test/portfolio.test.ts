@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import {
   NexusTradeClient,
+  createPortfolio,
   type JsonObject,
   type RequestOptions,
   type Transport,
@@ -319,6 +320,146 @@ describe("PortfolioHandle hostile payloads", () => {
 
     const body = handle.toJSON();
     assert.equal("id" in body, false);
+    assert.equal(body.someFutureField, "kept");
     assert.equal(handle.id, "p-1");
+  });
+
+  it("preserves deployment, cashSettlement, cash, buyingPower, and extra wire fields across toJSON, save, backtest, and createPortfolio", async () => {
+    const book = portfolio("Intraday", [], {
+      initialValue: 50_000,
+      cashSettlement: "T1",
+      deployment: {
+        frequency: "OpenClose",
+        openDelayMinutes: 15,
+        closeLeadMinutes: 10,
+      },
+    });
+    book.cash = 12_500;
+    book.buyingPower = 25_000;
+    const encoded = book.toJSON();
+    assert.equal(encoded.cash, 12_500);
+    assert.equal(encoded.buyingPower, 25_000);
+    assert.equal(encoded.cashSettlement, "T1");
+    assert.deepEqual(encoded.deployment, {
+      frequency: "OpenClose",
+      openDelayMinutes: 15,
+      closeLeadMinutes: 10,
+    });
+    assert.equal("id" in encoded, false);
+
+    // Wire-constructed PortfolioHandle preserves cash, buyingPower, cashSettlement, deployment.
+    const fromWire = PortfolioHandle.from({
+      portfolioId: "p-wire",
+      name: "FromWire",
+      strategies: [],
+      cash: 8_000,
+      buyingPower: 16_000,
+      cashSettlement: "T1",
+      deployment: { frequency: "Constant" },
+    });
+    assert.equal(fromWire.toJSON().cash, 8_000);
+    assert.equal(fromWire.toJSON().buyingPower, 16_000);
+    assert.equal(fromWire.toJSON().cashSettlement, "T1");
+    assert.deepEqual(fromWire.toJSON().deployment, { frequency: "Constant" });
+
+    // Null cashSettlement is also preserved explicitly (e.g. clearing T1).
+    const cleared = portfolio("Cleared", [], { cashSettlement: null });
+    assert.equal(cleared.toJSON().cashSettlement, null);
+
+    // Exported createPortfolio wrapper accepts PortfolioHandle directly without TS2345.
+    const transport = new FakeTransport([
+      { portfolio: { portfolioId: "chat-42", portfolioName: "Intraday" } },
+      { operations: [{ id: "bt-42", kind: "backtest", status: "queued" }] },
+    ]);
+    const client = new NexusTradeClient({ transport });
+    await createPortfolio(book, { idempotencyKey: "cp-v1", client });
+    assert.equal(transport.calls[0]?.body?.cashSettlement, "T1");
+    assert.equal(transport.calls[0]?.body?.cash, 12_500);
+    assert.equal(transport.calls[0]?.body?.buyingPower, 25_000);
+    assert.deepEqual(transport.calls[0]?.body?.deployment, {
+      frequency: "OpenClose",
+      openDelayMinutes: 15,
+      closeLeadMinutes: 10,
+    });
+    assert.equal("id" in (transport.calls[0]?.body ?? {}), false);
+
+    await book.backtest({
+      startDate: "2024-01-01",
+      endDate: "2024-12-31",
+      idempotencyKey: "bt-inline-v1",
+      transport,
+    });
+    const inlinePortfolio = (
+      (transport.calls[1]?.body?.backtests as JsonObject[])[0]
+        ?.portfolio as JsonObject
+    );
+    assert.equal(inlinePortfolio.cashSettlement, "T1");
+    assert.deepEqual(inlinePortfolio.deployment, {
+      frequency: "OpenClose",
+      openDelayMinutes: 15,
+      closeLeadMinutes: 10,
+    });
+  });
+
+  it("refuses hostile wire keys that would clobber prototype methods or getters", () => {
+    const hostile = JSON.parse(
+      JSON.stringify({
+        portfolioId: "p-evil",
+        name: "Hostile",
+        strategies: [],
+        toJSON: "clobbered",
+        save: 123,
+        deploy: null,
+        undeploy: false,
+        backtest: "evil",
+        setStockEligibility: 0,
+        authoredPolicy: "spoofed",
+        prototype: { polluted: true },
+        toString: "broken",
+        legitExtra: "ok",
+      }),
+    ) as JsonObject;
+
+    const handle = PortfolioHandle.from(hostile);
+
+    assert.equal(typeof handle.toJSON, "function");
+    assert.equal(typeof handle.save, "function");
+    assert.equal(typeof handle.deploy, "function");
+    assert.equal(typeof handle.undeploy, "function");
+    assert.equal(typeof handle.backtest, "function");
+    assert.equal(typeof handle.setStockEligibility, "function");
+    assert.equal(typeof handle.toString, "function");
+    assert.equal(handle.authoredPolicy, undefined);
+    assert.equal("prototype" in handle.toJSON(), false);
+    assert.equal("toJSON" in handle.toJSON(), false);
+    assert.equal(handle.toJSON().legitExtra, "ok");
+  });
+
+  it("lazily resolves transport from environment under Node TS stripping", async () => {
+    const originalFetch = globalThis.fetch;
+    const savedKey = process.env.NEXUSTRADE_API_KEY;
+    const savedUrl = process.env.NEXUSTRADE_API_BASE_URL;
+    let capturedUrl = "";
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      capturedUrl = String(input);
+      return new Response(
+        JSON.stringify({ portfolio: { portfolioId: "chat-env-1" } }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as typeof globalThis.fetch;
+    process.env.NEXUSTRADE_API_KEY = "sk-lazy-test";
+    process.env.NEXUSTRADE_API_BASE_URL = "http://127.0.0.1:18080/api/v1";
+    try {
+      const book = portfolio("Lazy", []);
+      await book.save({ idempotencyKey: "lazy-v1" });
+      assert.equal(book.id, "chat-env-1");
+      assert.equal(capturedUrl, "http://127.0.0.1:18080/api/v1/nexustrade/portfolios");
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (savedKey === undefined) delete process.env.NEXUSTRADE_API_KEY;
+      else process.env.NEXUSTRADE_API_KEY = savedKey;
+      if (savedUrl === undefined) delete process.env.NEXUSTRADE_API_BASE_URL;
+      else process.env.NEXUSTRADE_API_BASE_URL = savedUrl;
+    }
   });
 });
