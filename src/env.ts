@@ -167,13 +167,19 @@ export class LazyDotenv {
   }
 }
 
+/** Value from `process.env` only. Blank is treated as absent. */
+export function liveEnvironmentValue(name: string): string | undefined {
+  const live = process.env[name];
+  return live && live.trim() ? live : undefined;
+}
+
 /** `process.env` first, then `.env`. Blank is treated as absent. */
 export function environmentValue(
   name: string,
   dotenv?: LazyDotenv | Record<string, string>,
 ): string | undefined {
-  const live = process.env[name];
-  if (live && live.trim()) return live;
+  const live = liveEnvironmentValue(name);
+  if (live !== undefined) return live;
   const source = dotenv ?? new LazyDotenv();
   const fallback =
     source instanceof LazyDotenv ? source.get(name) : source[name];

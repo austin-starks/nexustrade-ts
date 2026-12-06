@@ -14,6 +14,7 @@ interface Call {
   method: string;
   path: string;
   body: JsonObject | undefined;
+  idempotencyKey?: string;
 }
 
 /** Replays a fixed sequence of /events pages and records mutations. */
@@ -35,7 +36,14 @@ class ScriptedTransport implements Transport {
     path: string,
     options?: RequestOptions,
   ): Promise<JsonObject> {
-    this.calls.push({ method, path, body: options?.body });
+    this.calls.push({
+      method,
+      path,
+      body: options?.body,
+      ...(options?.idempotencyKey !== undefined
+        ? { idempotencyKey: options.idempotencyKey }
+        : {}),
+    });
     if (path === "agents") {
       return { agent: { id: "agent-1", status: "initializing" } };
     }
@@ -112,6 +120,7 @@ describe("agent run iteration", () => {
         prompt: "do a thing",
         maxIterations: 65,
       },
+      idempotencyKey: "bounded",
     });
   });
 
@@ -236,5 +245,37 @@ describe("agent run iteration", () => {
     assert.deepEqual(texts, ["resumed"]);
     const call = transport.calls.find((c) => c.path.includes("/events"));
     assert.ok(call?.path.includes("cursor=opaque-cursor"));
+  });
+
+  it("assigns distinct idempotency keys for parallel calls and reattached handles", async () => {
+    const { nt, transport } = client([]);
+    const run1 = await nt.createAgent("x", { idempotencyKey: "create-1" });
+
+    await Promise.all([run1.say("first"), run1.say("second")]);
+    await run1.approve();
+
+    const run2 = await nt.attachAgent("agent-1");
+    await run2.approve();
+    await run2.approve({ idempotencyKey: "explicit-step-key" });
+
+    const messageKeys = transport.calls
+      .filter((c) => c.path === "agents/agent-1/messages")
+      .map((c) => c.idempotencyKey);
+    assert.equal(messageKeys.length, 2);
+    assert.ok(messageKeys[0] && messageKeys[1]);
+    assert.notEqual(messageKeys[0], messageKeys[1]);
+
+    const approveKeys = transport.calls
+      .filter((c) => c.path === "agents/agent-1/approve")
+      .map((c) => c.idempotencyKey);
+    assert.equal(approveKeys.length, 3);
+    assert.notEqual(approveKeys[0], approveKeys[1]);
+    assert.equal(approveKeys[2], "explicit-step-key");
+  });
+
+  it("rejects dot traversal agent ids", async () => {
+    const { nt } = client([]);
+    await assert.rejects(() => nt.getAgent(".."), /Invalid path segment/);
+    await assert.rejects(() => nt.getAgent("."), /Invalid path segment/);
   });
 });

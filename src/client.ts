@@ -27,7 +27,7 @@ import {
   type PoliticianBot,
   type PoliticianProfile,
 } from "./congress.ts";
-import { LazyDotenv, environmentValue } from "./env.ts";
+import { LazyDotenv, liveEnvironmentValue } from "./env.ts";
 import type {
   JobRequest,
   OrderStatus,
@@ -294,9 +294,31 @@ export class NexusTradeApiError extends Error {
  * error: doing so would make the caller's saved portfolios appear to vanish.
  */
 export class NexusTradeWorkspaceSessionExpiredError extends NexusTradeApiError {
-  constructor(status: number, message: string) {
-    super(status, "workspace_session_expired", message);
+  constructor(status: number, message: string, operationId?: string) {
+    super(status, "workspace_session_expired", message, operationId);
     this.name = "NexusTradeWorkspaceSessionExpiredError";
+  }
+}
+
+/**
+ * Raised when a caller supplies a backtest option (such as `previewOnly` or
+ * `forceNewRun`, or an unknown builder argument) that the SDK backtest
+ * endpoint does not support — refusing rather than silently launching a
+ * billed run with the option dropped.
+ */
+export class UnsupportedBacktestOptionError extends Error {
+  readonly unsupportedOptions: readonly string[];
+
+  constructor(unsupportedOptions: readonly string[], message?: string) {
+    const list = [...unsupportedOptions];
+    super(
+      message ??
+        `Backtest option(s) not supported by the NexusTrade SDK backtest endpoint: ${list.join(
+          ", "
+        )}.`
+    );
+    this.name = "UnsupportedBacktestOptionError";
+    this.unsupportedOptions = list;
   }
 }
 
@@ -785,6 +807,7 @@ export class HttpTransport
     path: string,
     options: RequestOptions = {}
   ): Promise<JsonObject> {
+    assertNoTraversalSegments(path);
     const url = `${this.#baseUrl.replace(/\/+$/, "")}/nexustrade/${path.replace(
       /^\/+/,
       ""
@@ -803,6 +826,7 @@ export class HttpTransport
   }
 
   async getPublicApi(path: string): Promise<JsonObject> {
+    assertNoTraversalSegments(path);
     const headers: Record<string, string> = { Accept: "application/json" };
     if (this.#apiKey !== undefined) {
       headers.Authorization = `Bearer ${this.#apiKey}`;
@@ -928,13 +952,47 @@ function isJsonObject(value: JsonValue | undefined): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+const PERCENT_ENCODED_DOT_SEGMENT = /^(?:\.|%2e){1,2}$/i;
+
+function assertNoTraversalSegments(path: string): void {
+  const pathOnly = path.split(/[?#]/, 1)[0];
+  for (const segment of pathOnly.split("/")) {
+    let decoded = segment;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      // Leave malformed percent-escapes to the regex check below.
+    }
+    if (
+      segment === "." ||
+      segment === ".." ||
+      decoded === "." ||
+      decoded === ".." ||
+      PERCENT_ENCODED_DOT_SEGMENT.test(segment)
+    ) {
+      throw new Error(
+        `Path must not contain "." or ".." traversal segments: ${JSON.stringify(
+          path
+        )}.`
+      );
+    }
+  }
+}
+
 /**
  * Match Python's `urllib.parse.quote(value, safe="")`, which escapes `!'()*`
  * where `encodeURIComponent` leaves them literal. Both decode identically, but
  * the two SDKs must put the same bytes on the wire — see the shared
  * conformance fixture.
  */
-function encodePathSegment(value: string): string {
+export function encodePathSegment(value: string): string {
+  if (typeof value !== "string" || !value || value === "." || value === "..") {
+    throw new Error(
+      `Invalid path segment ${JSON.stringify(
+        value
+      )}: must be a non-empty string other than "." or "..".`
+    );
+  }
   return encodeURIComponent(value).replace(
     /[!'()*]/g,
     (character) =>
@@ -1272,10 +1330,15 @@ export async function waitForOperation(
     options.maxPollIntervalSeconds ?? MAX_POLL_INTERVAL_SECONDS;
   const raiseOnFailure = options.raiseOnFailure ?? true;
 
-  if (!(timeoutSeconds > 0)) {
+  if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) {
     throw new Error("timeoutSeconds must be positive.");
   }
-  if (pollIntervalSeconds < 0 || maxPollIntervalSeconds < 0) {
+  if (
+    !Number.isFinite(pollIntervalSeconds) ||
+    pollIntervalSeconds < 0 ||
+    !Number.isFinite(maxPollIntervalSeconds) ||
+    maxPollIntervalSeconds < 0
+  ) {
     throw new Error("poll intervals must not be negative.");
   }
 
@@ -1293,7 +1356,18 @@ export async function waitForOperation(
         error.status === 408 || error.status === 429 || error.status >= 500;
       const remainingMs = deadline - Date.now();
       if (!transient || consecutiveErrors >= 3 || remainingMs <= 0) {
-        throw new NexusTradeApiError(error.status, error.code, error.message, operationId);
+        const prefix = `${error.code}: `;
+        const detail = error.message.startsWith(prefix)
+          ? error.message.slice(prefix.length)
+          : error.message;
+        if (error instanceof NexusTradeWorkspaceSessionExpiredError) {
+          throw new NexusTradeWorkspaceSessionExpiredError(
+            error.status,
+            detail,
+            operationId
+          );
+        }
+        throw new NexusTradeApiError(error.status, error.code, detail, operationId);
       }
       await new Promise(resolve => setTimeout(resolve, Math.min(Math.max(1, interval) * 1000, remainingMs)));
       interval = Math.min(Math.max(1, interval) * POLL_BACKOFF_FACTOR, Math.max(1, maxPollIntervalSeconds));
@@ -1344,11 +1418,36 @@ export class NexusTradeClient {
     // Lazy and memoized: the tree is walked at most once, and not at all when
     // the environment already answers — which is always true inside
     // run_compute, where the platform injects both variables.
+    // Never let a parent `.env` redirect an API key that came from process.env
+    // or constructor options: `.env` NEXUSTRADE_API_BASE_URL is consulted only
+    // when NEXUSTRADE_API_KEY was loaded from that same `.env` file.
     const dotenv = new LazyDotenv();
-    const apiKey =
-      options.apiKey ?? environmentValue("NEXUSTRADE_API_KEY", dotenv);
-    const baseUrl =
-      options.baseUrl ?? environmentValue("NEXUSTRADE_API_BASE_URL", dotenv);
+    const liveApiKey = liveEnvironmentValue("NEXUSTRADE_API_KEY");
+    const liveBaseUrl = liveEnvironmentValue("NEXUSTRADE_API_BASE_URL");
+    let apiKey: string | undefined;
+    let apiKeyFromDotenv = false;
+    if (options.apiKey !== undefined) {
+      apiKey = options.apiKey;
+    } else if (liveApiKey !== undefined) {
+      apiKey = liveApiKey;
+    } else {
+      const dotenvKey = dotenv.get("NEXUSTRADE_API_KEY");
+      if (dotenvKey && dotenvKey.trim()) {
+        apiKey = dotenvKey;
+        apiKeyFromDotenv = true;
+      }
+    }
+    let baseUrl: string | undefined;
+    if (options.baseUrl !== undefined) {
+      baseUrl = options.baseUrl;
+    } else if (liveBaseUrl !== undefined) {
+      baseUrl = liveBaseUrl;
+    } else if (apiKeyFromDotenv) {
+      const dotenvUrl = dotenv.get("NEXUSTRADE_API_BASE_URL");
+      if (dotenvUrl && dotenvUrl.trim()) {
+        baseUrl = dotenvUrl;
+      }
+    }
     this.transport = new HttpTransport({
       apiKey,
       baseUrl: baseUrl ?? DEFAULT_API_BASE_URL,
@@ -2073,6 +2172,12 @@ export class NexusTradeClient {
       options.timeoutSeconds ?? DEFAULT_CONNECT_TIMEOUT_SECONDS;
     const pollSeconds =
       options.pollIntervalSeconds ?? CONNECT_POLL_INTERVAL_SECONDS;
+    if (!Number.isFinite(timeoutSeconds) || timeoutSeconds <= 0) {
+      throw new Error("timeoutSeconds must be positive.");
+    }
+    if (!Number.isFinite(pollSeconds) || pollSeconds < 0) {
+      throw new Error("pollIntervalSeconds must not be negative.");
+    }
     console.log(message);
     console.log(`Waiting for ${brokerage} to be connected…`);
     const deadline = Date.now() + timeoutSeconds * 1000;
@@ -2271,7 +2376,7 @@ export class NexusTradeClient {
   async getAgent(agentId: string): Promise<JsonObject> {
     const response = await this.transport.request(
       "GET",
-      `agents/${encodeURIComponent(agentId)}`
+      `agents/${encodePathSegment(agentId)}`
     );
     const agent = response.agent;
     if (!isJsonObject(agent)) {
@@ -2644,9 +2749,13 @@ export class NexusTradeClient {
   ): Promise<JsonObject> {
     const handle = asJsonObject(input);
     const args = handle.args;
+    const portfolio = handle.portfolio;
     const response = await this.transport.request("POST", path, {
       body: {
-        portfolio: handle.portfolio ?? null,
+        portfolio:
+          portfolio && typeof portfolio === "object" && !Array.isArray(portfolio)
+            ? asJsonObject(portfolio as PortfolioInput)
+            : (portfolio ?? null),
         args: isJsonObject(args) ? args : {},
       },
       idempotencyKey,
@@ -2655,13 +2764,44 @@ export class NexusTradeClient {
   }
 }
 
+const SUPPORTED_BACKTEST_ARGS = new Set(
+  BACKTEST_ARG_NAMES.map(([source]) => source)
+);
+const UNSUPPORTED_RAW_BACKTEST_OPTIONS = [
+  "previewOnly",
+  "preview_only",
+  "forceNewRun",
+  "force_new_run",
+] as const;
+
 function backtestInput(item: JsonObject): JsonObject {
   const tool = item.tool;
   if (tool === undefined || tool === null) {
+    const unsupportedRaw = UNSUPPORTED_RAW_BACKTEST_OPTIONS.filter(
+      (key) => item[key] !== undefined && item[key] !== null
+    );
+    if (unsupportedRaw.length > 0) {
+      throw new UnsupportedBacktestOptionError(
+        unsupportedRaw,
+        `Backtest option(s) ${unsupportedRaw.join(
+          ", "
+        )} are not supported by the NexusTrade SDK backtest endpoint; refusing to launch a backtest with those options dropped.`
+      );
+    }
     // Prefer portfolioId over an inline body when both are present.
     if (typeof item.portfolioId === "string" && item.portfolioId) {
       const { portfolio: _ignored, ...rest } = item;
       return { ...rest, portfolioId: item.portfolioId };
+    }
+    if (
+      item.portfolio &&
+      typeof item.portfolio === "object" &&
+      !Array.isArray(item.portfolio)
+    ) {
+      return {
+        ...item,
+        portfolio: asJsonObject(item.portfolio as PortfolioInput),
+      };
     }
     return { ...item };
   }
@@ -2675,7 +2815,25 @@ function backtestInput(item: JsonObject): JsonObject {
   if (!isJsonObject(portfolio) || !isJsonObject(args)) {
     throw new Error("backtest(...) handle is missing portfolio or args.");
   }
-  const normalized: JsonObject = { portfolio: { ...portfolio } };
+  const unsupportedArgs = Object.keys(args)
+    .filter(
+      (key) =>
+        args[key] !== undefined &&
+        args[key] !== null &&
+        !SUPPORTED_BACKTEST_ARGS.has(key)
+    )
+    .sort();
+  if (unsupportedArgs.length > 0) {
+    throw new UnsupportedBacktestOptionError(
+      unsupportedArgs,
+      `Backtest option(s) ${unsupportedArgs.join(
+        ", "
+      )} are not supported by the NexusTrade SDK backtest endpoint; refusing to launch a backtest with unforwarded options.`
+    );
+  }
+  const normalized: JsonObject = {
+    portfolio: { ...asJsonObject(portfolio as PortfolioInput) },
+  };
   for (const [source, target] of BACKTEST_ARG_NAMES) {
     const value = args[source];
     if (value !== undefined && value !== null) {
@@ -2727,7 +2885,7 @@ export async function createCustomIndicator(
 
 /** Convenience wrapper for scripts that do not need a persistent client. */
 export async function createPortfolio(
-  portfolio: JsonObject,
+  portfolio: PortfolioInput,
   options: { idempotencyKey: string; client?: NexusTradeClient }
 ): Promise<JsonObject> {
   const client = options.client ?? NexusTradeClient.fromEnvironment();

@@ -394,6 +394,9 @@ export interface CloseOptionAction {
   optionType?: OptionType;
   direction?: OptionDirection;
   spreadType?: OptionSpreadType;
+  /** Inclusive days-to-expiration bounds on which positions are in scope (AND gates). */
+  minDte?: number;
+  maxDte?: number;
   closeScope?: CloseScope;
   triggers?: CloseOptionTrigger[];
   quantity?: CloseQuantity;
@@ -988,6 +991,9 @@ export const closeOption = (config: {
   optionType?: OptionType;
   direction?: OptionDirection;
   spreadType?: OptionSpreadType;
+  /** Inclusive days-to-expiration bounds on which positions are in scope (AND gates). */
+  minDte?: number;
+  maxDte?: number;
   closeScope?: CloseScope;
   triggers?: CloseOptionTrigger[];
   quantity?: CloseQuantity;
@@ -1405,19 +1411,19 @@ export function DaysSinceLastRebalanceOptionOrder(): Indicator {
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
  * @param positionEffect Filter by Open (entering position) or Close (exiting). Leave empty for all.
- * @param minDte Minimum days to expiration at order time. Leave empty for no minimum.
- * @param maxDte Maximum days to expiration at order time. Leave empty for no maximum.
+ * @param minDte Minimum days to expiration at order time, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration at order time, inclusive. Leave empty for no maximum.
  * @param orderStatus Matches option order events with this status
  */
-export function DaysSinceOptionOrder(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, positionEffect: PositionEffect, minDte: number, maxDte: number, orderStatus: OrderStatus = "Filled"): Indicator {
+export function DaysSinceOptionOrder(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, positionEffect: PositionEffect, minDte?: number, maxDte?: number, orderStatus: OrderStatus = "Filled"): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceOptionOrder" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
   d["positionEffect"] = positionEffect;
-  d["minDte"] = minDte;
-  d["maxDte"] = maxDte;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["orderStatus"] = orderStatus;
   return d as unknown as Indicator;
 }
@@ -2040,19 +2046,19 @@ export function MinutesSinceAlert(message: string): Indicator {
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
  * @param positionEffect Filter by Open (entering position) or Close (exiting). Leave empty for all.
- * @param minDte Minimum days to expiration at order time. Leave empty for no minimum.
- * @param maxDte Maximum days to expiration at order time. Leave empty for no maximum.
+ * @param minDte Minimum days to expiration at order time, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration at order time, inclusive. Leave empty for no maximum.
  * @param orderStatus Matches option order events with this status
  */
-export function MinutesSinceOptionOrder(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, positionEffect: PositionEffect, minDte: number, maxDte: number, orderStatus: OrderStatus = "Filled"): Indicator {
+export function MinutesSinceOptionOrder(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, positionEffect: PositionEffect, minDte?: number, maxDte?: number, orderStatus: OrderStatus = "Filled"): Indicator {
   const d: Record<string, unknown> = { type: "MinutesSinceOptionOrder" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
   d["positionEffect"] = positionEffect;
-  d["minDte"] = minDte;
-  d["maxDte"] = maxDte;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["orderStatus"] = orderStatus;
   return d as unknown as Indicator;
 }
@@ -2216,13 +2222,17 @@ export function OpeningPrice(asset: AssetArg): Indicator {
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionCollateral(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionCollateral(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionCollateral" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2231,14 +2241,18 @@ export function OptionCollateral(underlying: string, optionType: OptionType, dir
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  * @param minOrMax Return minimum or maximum value across matching spreads.
  */
-export function OptionDaysHeld(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minOrMax: MinOrMax = "min"): Indicator {
+export function OptionDaysHeld(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number, minOrMax: MinOrMax = "min"): Indicator {
   const d: Record<string, unknown> = { type: "OptionDaysHeld" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["minOrMax"] = minOrMax;
   return d as unknown as Indicator;
 }
@@ -2248,14 +2262,18 @@ export function OptionDaysHeld(underlying: string, optionType: OptionType, direc
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  * @param minOrMax Return minimum or maximum value across matching spreads.
  */
-export function OptionDaysToExpiration(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minOrMax: MinOrMax = "min"): Indicator {
+export function OptionDaysToExpiration(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number, minOrMax: MinOrMax = "min"): Indicator {
   const d: Record<string, unknown> = { type: "OptionDaysToExpiration" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["minOrMax"] = minOrMax;
   return d as unknown as Indicator;
 }
@@ -2272,13 +2290,17 @@ export function OptionGrossExposurePercent(): Indicator {
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionPositionCount(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionPositionCount(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionPositionCount" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2287,13 +2309,17 @@ export function OptionPositionCount(underlying: string, optionType: OptionType, 
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionPositionMaxDrawdown(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionPositionMaxDrawdown(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionPositionMaxDrawdown" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2302,13 +2328,17 @@ export function OptionPositionMaxDrawdown(underlying: string, optionType: Option
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionPositionPercentChange(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionPositionPercentChange(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionPositionPercentChange" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2317,13 +2347,17 @@ export function OptionPositionPercentChange(underlying: string, optionType: Opti
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionPositionValue(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionPositionValue(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionPositionValue" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2360,13 +2394,17 @@ export function OptionRealizedPremium(underlying: string, lookbackDays?: number)
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionSpreadCount(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionSpreadCount(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionSpreadCount" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2375,13 +2413,17 @@ export function OptionSpreadCount(underlying: string, optionType: OptionType, di
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionSpreadEntryPrice(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionSpreadEntryPrice(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionSpreadEntryPrice" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2390,15 +2432,19 @@ export function OptionSpreadEntryPrice(underlying: string, optionType: OptionTyp
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  * @param leg Which leg of each matching spread supplies the strike.
  * @param minOrMax Return minimum or maximum value across matching spreads.
  */
-export function OptionSpreadLegStrike(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, leg: "short" | "long" = "short", minOrMax: MinOrMax = "min"): Indicator {
+export function OptionSpreadLegStrike(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number, leg: "short" | "long" = "short", minOrMax: MinOrMax = "min"): Indicator {
   const d: Record<string, unknown> = { type: "OptionSpreadLegStrike" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["leg"] = leg;
   d["minOrMax"] = minOrMax;
   return d as unknown as Indicator;
@@ -2409,13 +2455,17 @@ export function OptionSpreadLegStrike(underlying: string, optionType: OptionType
  * @param optionType Filter by Call or Put. Leave empty for all.
  * @param direction Filter by Long or Short. Leave empty for all.
  * @param spreadType Filter by spread type. Leave empty for all.
+ * @param minDte Minimum days to expiration on the evaluation date, inclusive. Leave empty for no minimum.
+ * @param maxDte Maximum days to expiration on the evaluation date, inclusive. Leave empty for no maximum.
  */
-export function OptionUnrealizedPnL(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType): Indicator {
+export function OptionUnrealizedPnL(underlying: string, optionType: OptionType, direction: OptionDirection, spreadType: OptionSpreadType, minDte?: number, maxDte?: number): Indicator {
   const d: Record<string, unknown> = { type: "OptionUnrealizedPnL" };
   d["underlying"] = underlying;
   d["optionType"] = optionType;
   d["direction"] = direction;
   d["spreadType"] = spreadType;
+  if (minDte !== undefined) d["minDte"] = minDte;
+  if (maxDte !== undefined) d["maxDte"] = maxDte;
   return d as unknown as Indicator;
 }
 /**
@@ -2951,9 +3001,9 @@ export interface OptimizationConfig {
   endDate: string;
   /** Fitness functions: sharpeRatio, sortinoRatio, winRate, profitFactor, calmarRatio, maxDrawdown, avgDrawdown, percentChange, dollarsSold, ulcerPerformanceIndex, participationRate, distinctUnderlyingsTraded, medianDeployment */
   fitnessFunctions?: ("sharpeRatio" | "sortinoRatio" | "winRate" | "profitFactor" | "calmarRatio" | "maxDrawdown" | "avgDrawdown" | "percentChange" | "dollarsSold" | "ulcerPerformanceIndex" | "participationRate" | "distinctUnderlyingsTraded" | "medianDeployment")[];
-  /** Population size for genetic algorithm (default 6, range 3-12) Range 3..12. */
+  /** Population size for genetic algorithm (range 3-12). Omit to use the default of 6, which is reduced when the full-size quote would be expensive; the response states the full-size price. Range 3..12. */
   populationSize?: number;
-  /** Number of generations (default 6, max 10) Range 1..10. */
+  /** Number of generations (max 10). Omit to use the default of 6, which is reduced when the full-size quote would be expensive; the response states the full-size price. Range 1..10. */
   numGenerations?: number;
   /** Number of rolling training windows (default 3, max 20) Range 1..20. */
   numWindows?: number;

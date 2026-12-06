@@ -21,6 +21,8 @@
  * ```
  */
 
+import { randomUUID } from "node:crypto";
+
 import {
   DEFAULT_POLL_INTERVAL_SECONDS,
   DEFAULT_POLL_TIMEOUT_SECONDS,
@@ -28,6 +30,7 @@ import {
   NO_HTTP_STATUS,
   NexusTradeApiError,
   POLL_BACKOFF_FACTOR,
+  encodePathSegment,
   type JsonObject,
   type Transport,
 } from "./client.ts";
@@ -82,12 +85,12 @@ export class AgentRun {
   #cursor: string | null = null;
   readonly #seen = new Map<string, string>();
   /**
-   * Advances only after a POST is acknowledged, so a retry of a call that
-   * failed reuses its key and is deduped, while two different calls never
-   * collide. Keying on `events.length` did the latter wrong: two messages sent
-   * without iterating between them shared a key and the second was rejected as
-   * an idempotency conflict.
+   * Per-handle random nonce + synchronously incremented sequence number.
+   * Prevents collisions across concurrent calls (`Promise.all([run.say("a"),
+   * run.say("b")])`) and across `attachAgent(...)` reattachments to the same
+   * run. Callers that want cross-retry dedupe can supply `idempotencyKey`.
    */
+  readonly #sessionNonce = randomUUID().replace(/-/g, "").slice(0, 16);
   #actionSeq = 0;
 
   constructor(
@@ -117,7 +120,7 @@ export class AgentRun {
   async refresh(): Promise<string> {
     const response = await this.#transport.request(
       "GET",
-      `agents/${encodeURIComponent(this.id)}`,
+      `agents/${encodePathSegment(this.id)}`,
     );
     const agent = response.agent;
     if (agent && typeof agent === "object" && !Array.isArray(agent)) {
@@ -204,7 +207,7 @@ export class AgentRun {
     if (this.#cursor) query.set("cursor", this.#cursor);
     return this.#transport.request(
       "GET",
-      `agents/${encodeURIComponent(this.id)}/events?${query.toString()}`,
+      `agents/${encodePathSegment(this.id)}/events?${query.toString()}`,
     );
   }
 
@@ -263,35 +266,45 @@ export class AgentRun {
   }
 
   /** Approve a pending plan or action. Needs the `trade` scope. */
-  approve(): Promise<string> {
-    return this.#post("approve");
+  approve(options?: { idempotencyKey?: string }): Promise<string> {
+    return this.#post("approve", {}, options);
   }
 
   /** Reject a pending plan or action. */
-  reject(): Promise<string> {
-    return this.#post("reject");
+  reject(options?: { idempotencyKey?: string }): Promise<string> {
+    return this.#post("reject", {}, options);
   }
 
   /** Stop the run. */
-  stop(): Promise<string> {
-    return this.#post("stop");
+  stop(options?: { idempotencyKey?: string }): Promise<string> {
+    return this.#post("stop", {}, options);
   }
 
   /** Append a user message — a follow-up or a course correction. */
-  say(content: string): Promise<string> {
-    return this.#post("messages", { content });
+  say(content: string, options?: { idempotencyKey?: string }): Promise<string> {
+    return this.#post("messages", { content }, options);
   }
 
-  async #post(action: string, body: JsonObject = {}): Promise<string> {
+  async #post(
+    action: string,
+    body: JsonObject = {},
+    options?: { idempotencyKey?: string },
+  ): Promise<string> {
+    // Claim the sequence synchronously BEFORE `await` so concurrent calls never
+    // reuse the same idempotency key.
+    const seq = this.#actionSeq;
+    this.#actionSeq += 1;
+    const idempotencyKey =
+      options?.idempotencyKey ??
+      `${this.id}:${action}:${this.#sessionNonce}:${seq}`;
     const response = await this.#transport.request(
       "POST",
-      `agents/${encodeURIComponent(this.id)}/${action}`,
+      `agents/${encodePathSegment(this.id)}/${action}`,
       {
         body,
-        idempotencyKey: `${this.id}:${action}:${this.#actionSeq}`,
+        idempotencyKey,
       },
     );
-    this.#actionSeq += 1;
     const agent = response.agent;
     if (agent && typeof agent === "object" && !Array.isArray(agent)) {
       const status = (agent as JsonObject).status;

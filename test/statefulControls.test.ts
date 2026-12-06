@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { it } from "node:test";
 import * as sdk from "../src/generated/ntSdk.generated.ts";
 it("authors Minimum conditional capture through the generated builder", () => {
@@ -25,15 +25,22 @@ it("authors the exact second-crossing indicator exercised by the Rust golden", (
     "Calendar",
     0
   );
-  const golden = JSON.parse(
-    readFileSync(
-      new URL(
-        "../../../app/src/model/indicators/testdata/conditional_capture.golden.json",
-        import.meta.url
-      ),
-      "utf8"
-    )
+  const vendoredPath = new URL(
+    "./fixtures/conditional_capture.golden.json",
+    import.meta.url
   );
+  const golden = JSON.parse(readFileSync(vendoredPath, "utf8"));
+  const monorepoPath = new URL(
+    "../../../app/src/model/indicators/testdata/conditional_capture.golden.json",
+    import.meta.url
+  );
+  if (existsSync(monorepoPath)) {
+    assert.deepEqual(
+      golden,
+      JSON.parse(readFileSync(monorepoPath, "utf8")),
+      "vendored conditional_capture.golden.json drifted from monorepo golden"
+    );
+  }
   assert.deepEqual(
     JSON.parse(JSON.stringify(indicator)),
     golden.secondCrossing.indicator
@@ -83,6 +90,7 @@ it("authors protection as an indicator and funding as a Buy action", () => {
   assert.equal(saved.strategies[0].condition.lhs.type, "IndicatorAtCondition");
   assert.equal(saved.strategies[0].action.funding.direction, "Lowest");
   assert.equal(saved.strategies[1].action.executionPriority, 0);
+  assert.equal(saved.cashSettlement, "T1");
   for (const field of [
     "gainProtection",
     "gainProtectionState",
