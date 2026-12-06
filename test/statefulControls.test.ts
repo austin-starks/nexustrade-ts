@@ -31,7 +31,7 @@ it("authors the exact second-crossing indicator exercised by the Rust golden", (
   );
   const golden = JSON.parse(readFileSync(vendoredPath, "utf8"));
   const monorepoPath = new URL(
-    "../../../app/src/model/indicators/testdata/conditional_capture.golden.json",
+    "../../../app/crates/nt-engine/src/model/indicators/testdata/conditional_capture.golden.json",
     import.meta.url
   );
   if (existsSync(monorepoPath)) {
