@@ -337,7 +337,7 @@ Iterating waits. If you never answer a blocked run, iteration throws
 server-side, so reattach with `client.attachAgent(run.id)`.
 
 Approving can place orders, so it needs the `trade` scope; everything else
-needs `write`. Agent runs are unavailable to `run_compute` sandbox code.
+needs `write`.
 </details>
 
 ## Errors
