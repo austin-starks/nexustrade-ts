@@ -1416,8 +1416,7 @@ export class NexusTradeClient {
       return;
     }
     // Lazy and memoized: the tree is walked at most once, and not at all when
-    // the environment already answers — which is always true inside
-    // run_compute, where the platform injects both variables.
+    // the environment already answers.
     // Never let a parent `.env` redirect an API key that came from process.env
     // or constructor options: `.env` NEXUSTRADE_API_BASE_URL is consulted only
     // when NEXUSTRADE_API_KEY was loaded from that same `.env` file.

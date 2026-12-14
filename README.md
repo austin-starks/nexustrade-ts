@@ -536,8 +536,8 @@ await client.listBrokerages();
 await client.connectBrokerage("Alpaca"); // logs the URL, waits until connected
 ```
 
-`connectBrokerage` waits by default **only when stdout is a TTY**. In CI, cron,
-or `run_compute` it rejects with `brokerage_not_connected` immediately, with the
+`connectBrokerage` waits by default **only when stdout is a TTY**. In CI or cron
+it rejects with `brokerage_not_connected` immediately, with the
 URL in the message, rather than stalling for five minutes in front of nobody.
 Pass `{ wait: true }` or `{ wait: false }` to force either.
 
