@@ -805,6 +805,13 @@ const results = await client.researchHyperliquid({
 });
 ```
 
+For historical wallet rankings, select `ranking` from `grossClosedPnl` (default),
+`netClosedPnl`, `fills`, `activeDays` or `volume`. Set `minFills` and
+`minActiveDays` to require minimum activity before sorting. Trading fees are deducted
+for `netClosedPnl` where available. Funding and open positions are excluded.
+Use a window within one verified archive. Retain these filters when paging
+through rankings and omit them for individual wallet fills.
+
 Use `view="fills"` with a wallet from the result and set `manifestSha256` to
 `provenance.manifestSha256` from the ranking. Keep the same dates and pin
 when paginating either wallet rankings or fills. Set `offset` to the number

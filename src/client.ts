@@ -1082,7 +1082,12 @@ export type HyperliquidQuery = {
 } & (
   | { dataset: "tracked"; view?: "wallets" | "fills" | "behavior" | "consensus"; asOf?: number; wallet?: string }
   | ({ dataset: "research"; through: number; manifestSha256?: string } & (
-      | { view?: "wallets" }
+      | {
+          view?: "wallets";
+          ranking?: "grossClosedPnl" | "netClosedPnl" | "fills" | "activeDays" | "volume";
+          minFills?: number;
+          minActiveDays?: number;
+        }
       | { view: "fills"; wallet: string }
     ) & (
       | { offset?: 0 }

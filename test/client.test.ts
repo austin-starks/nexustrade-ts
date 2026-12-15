@@ -1331,3 +1331,15 @@ it("continues a pinned Hyperliquid ranking without requesting fills", async () =
   await client.researchHyperliquid(page);
   assert.deepEqual(transport.calls[0]?.body, page);
 });
+
+it("keeps ranking filters and the revision on retrospective wallet pages", async () => {
+  const transport = new FakeTransport([{ wallets: [] }]);
+  const client = new NexusTradeClient({ transport });
+  const page = {
+    dataset: "research", coin: "BTC", days: 90, through: 86399999999,
+    ranking: "volume", minFills: 250, minActiveDays: 18,
+    manifestSha256: "b".repeat(64), offset: 50,
+  } as const;
+  await client.researchHyperliquid(page);
+  assert.deepEqual(transport.calls[0]?.body, page);
+});
