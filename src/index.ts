@@ -3,6 +3,7 @@ export type { AgentEvent, AgentRunOptions } from "./agent.js";
 export {
   HttpTransport,
   HyperliquidMetric,
+  HyperliquidRanking,
   NexusTradeApiError,
   NexusTradeClient,
   NexusTradeWorkspaceSessionExpiredError,

@@ -1074,6 +1074,14 @@ export interface CustomIndicatorPointInput {
   [field: string]: unknown;
 }
 
+export const HyperliquidRanking = {
+  GrossClosedPnl: "grossClosedPnl",
+  NetClosedPnl: "netClosedPnl",
+  Fills: "fills",
+  ActiveDays: "activeDays",
+  Volume: "volume",
+} as const;
+
 export type HyperliquidQuery = {
   coin: string;
   days?: number;
@@ -1084,7 +1092,7 @@ export type HyperliquidQuery = {
   | ({ dataset: "research"; through: number; manifestSha256?: string } & (
       | {
           view?: "wallets";
-          ranking?: "grossClosedPnl" | "netClosedPnl" | "fills" | "activeDays" | "volume";
+          ranking?: (typeof HyperliquidRanking)[keyof typeof HyperliquidRanking];
           minFills?: number;
           minActiveDays?: number;
         }
