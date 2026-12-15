@@ -589,6 +589,25 @@ export const cryptoAsset = (symbol: string): Asset => {
   return { type: "Cryptocurrency", symbol: cryptoSym, name: cryptoSym };
 };
 
+interface WireIndicatorPayload {
+  type: string;
+  [key: string]: unknown;
+}
+function isBrandedIndicator(v: WireIndicatorPayload): v is Indicator {
+  return typeof v.type === "string";
+}
+/** Attach the phantom-branded `Indicator` type to a builder payload without double-casting. */
+function asIndicator(d: Record<string, unknown>): Indicator {
+  if (typeof d.type !== "string") {
+    throw new Error("Indicator builder payload must include a string type");
+  }
+  const payload: WireIndicatorPayload = { ...d, type: d.type };
+  if (!isBrandedIndicator(payload)) {
+    throw new Error("Invalid indicator builder payload");
+  }
+  return payload;
+}
+
 /** Attach an asset field, or omit it entirely when bound to the pipeline candidate. */
 function setAsset(target: Record<string, unknown>, key: string, a: AssetArg): void {
   if (isCandidate(a) || isPortfolioWide(a)) return;
@@ -1094,7 +1113,7 @@ export const portfolio = (
 export function AbsoluteValue(operand: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "AbsoluteValue" };
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Running total of close-location value times volume. Unlike OBV it weights where in the range the bar closed, so weak closes on high volume distribute. Range: Unbounded (cumulative).
@@ -1105,7 +1124,7 @@ export function AccumulationDistribution(asset: AssetArg, interval: Interval = "
   const d: Record<string, unknown> = { type: "AccumulationDistribution" };
   setAsset(d, "targetAsset", asset);
   d["interval"] = interval;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Wilder's ADX: trend strength on 0-100, with optional +DI and -DI trend-direction lines. ADX above ~25 is conventionally a strong trend. Range: 0 to 100.
@@ -1119,7 +1138,7 @@ export function AverageDirectionalIndex(asset: AssetArg, length: number = 14, in
   setAsset(d, "targetAsset", asset);
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The average of True Range over a window. A smoothed measure of volatility used for position sizing and stop-losses. Range: >= 0.
@@ -1131,7 +1150,7 @@ export function AverageTrueRange(asset: AssetArg, length: number = 14, interval:
   const d: Record<string, unknown> = { type: "AverageTrueRange" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Detects a bearish fair value gap (3-candle gap down) on minute bars. Returns the gap's resistance price (candle1 low) while the pattern is active; otherwise no value (condition fails). Not a 0/1 flag — never compare to 1. Range: price when present.
@@ -1140,7 +1159,7 @@ export function AverageTrueRange(asset: AssetArg, length: number = 14, interval:
 export function BearishFairValueGap(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "BearishFairValueGap" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * One Bollinger band, returned as a single number: the simple moving average of price plus the given number of standard deviations of price over the same window. A positive number gives the upper band, a negative number the lower band, and 0 the moving average itself. Range: Same scale as price.
@@ -1154,7 +1173,7 @@ export function BollingerBand(asset: AssetArg, length: number = 30, interval: In
   setAsset(d, "targetAsset", asset);
   d["numStandardDeviations"] = numStandardDeviations;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 export const BBand = BollingerBand;
 /**
@@ -1164,14 +1183,14 @@ export const BBand = BollingerBand;
 export function BullishFairValueGap(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "BullishFairValueGap" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The amount of cash available to make new purchases. Range: >= 0.
  */
 export function BuyingPower(): Indicator {
   const d: Record<string, unknown> = { type: "BuyingPower" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Money flow volume over money volume across N bars, bounded in -1 to +1. Sustained readings above +0.2 show institutional accumulation. Range: -1 to +1.
@@ -1183,7 +1202,7 @@ export function ChaikinMoneyFlow(asset: AssetArg, length: number = 20, interval:
   const d: Record<string, unknown> = { type: "ChaikinMoneyFlow" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Prices, the average close, or the end time of completed chart candles, built from contiguous minute data. Stock candles align to the regular trading session. Range: Same scale as price for open, high, low, close and sma; the endTime line returns the end time of the newest selected candle in Unix seconds.
@@ -1202,7 +1221,7 @@ export function ChartBar(asset: AssetArg, barMinutes: number = 5, line: "open" |
   d["bars"] = bars;
   d["offsetBars"] = offsetBars;
   d["minutePolicy"] = minutePolicy;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Deviation of the typical price from its moving average, scaled by mean deviation. Readings above +100 are overbought, below -100 oversold. Range: Unbounded (typically -300 to +300).
@@ -1216,7 +1235,7 @@ export function CommodityChannelIndex(asset: AssetArg, length: number = 20, inte
   setAsset(d, "targetAsset", asset);
   d["constant"] = constant;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The annualized growth rate of a fundamental metric over a specified number of years. Smooths out quarterly volatility to show the long-term trend. Range: Unbounded (percentage).
@@ -1229,7 +1248,7 @@ export function CompoundAnnualGrowthRate(asset: AssetArg, metric: FundamentalMet
   setAsset(d, "targetAsset", asset);
   d["metric"] = metric;
   d["years"] = years;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Number of consecutive completed calendar periods (America/New_York; period is Year, Quarter or Month), ending with the last completed period, whose closing value of the inner indicator was strictly higher (ConsecutiveIncrease) or strictly lower (ConsecutiveDecrease) than the previous period's closing value. A period's closing value is the inner indicator's last non-null value observed in that period. The in-progress current period never counts, equal values are not a change, and a completed period with no value breaks the streak. The count is capped at lookback (an integer from 1 to 60). Returns null when no completed period has a value. Examples: ConsecutiveIncrease(LastDividend(KO), Year, 10) >= 10 (KO raised its regular dividend per share in each of the last 10 completed years); ConsecutiveIncrease(Fundamental(AAPL, totalRevenue), Quarter, 8) (consecutive completed quarters of higher reported revenue for AAPL, up to 8).
@@ -1242,7 +1261,7 @@ export function ConsecutiveDecrease(indicator: Indicator, period: Period, lookba
   d["period"] = period;
   d["lookback"] = lookback;
   d.indicators = [indicator];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Number of consecutive completed calendar periods (America/New_York; period is Year, Quarter or Month), ending with the last completed period, whose closing value of the inner indicator was strictly higher (ConsecutiveIncrease) or strictly lower (ConsecutiveDecrease) than the previous period's closing value. A period's closing value is the inner indicator's last non-null value observed in that period. The in-progress current period never counts, equal values are not a change, and a completed period with no value breaks the streak. The count is capped at lookback (an integer from 1 to 60). Returns null when no completed period has a value. Examples: ConsecutiveIncrease(LastDividend(KO), Year, 10) >= 10 (KO raised its regular dividend per share in each of the last 10 completed years); ConsecutiveIncrease(Fundamental(AAPL, totalRevenue), Quarter, 8) (consecutive completed quarters of higher reported revenue for AAPL, up to 8).
@@ -1255,7 +1274,7 @@ export function ConsecutiveIncrease(indicator: Indicator, period: Period, lookba
   d["period"] = period;
   d["lookback"] = lookback;
   d.indicators = [indicator];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Report whether the ordinary condition has stayed true for the elapsed window. This is elapsed time, not a count of checks.
@@ -1267,7 +1286,7 @@ export function ConsecutiveTrue(condition: Condition, length: number = 1, interv
   const d: Record<string, unknown> = { type: "ConsecutiveTrue" };
   d.condition = condition;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Rolling Pearson correlation (-1 to 1) of two indicators' period-over-period returns over N paired observations. Flat or degenerate windows read no-signal instead of a fabricated number.
@@ -1279,7 +1298,7 @@ export function Correlation(operands: Indicator[], length: number = 60, interval
   const d: Record<string, unknown> = { type: "Correlation" };
   d.indicators = operands;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Count matching intervals inside a time lookback. The ordinary condition owns comparisons/events. countInterval contributes at most one match per interval; omitted means one unit of the lookback interval. TradingDay skips closed exchange dates.
@@ -1293,7 +1312,7 @@ export function CountTrue(condition: Condition, length: number = 1, interval: In
   d.condition = condition;
   if (countInterval !== undefined) d["countInterval"] = countInterval;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * CrossAbove and CrossBelow are numeric Indicators, not Conditions: with available operands they return 1 when a crossing is detected and 0 otherwise; an unavailable operand produces no value. Comparing the result with Value(0), for example gt(CrossAbove(left, right), Value(0)), is valid; passing the indicator directly to and/or is not. They compare consecutive market observations, not consecutive strategy decisions or completed chart candles. Stateful operands continue observing behind time and position gates, so a crossing before a scheduled decision can be 0 by the decision. Zero at that decision does not prove the underlying series never crossed. For an ordinary daily moving-average crossover strategy without a more specific observation clock, compare the two most recently completed trading sessions and disclose that execution follows confirmation at a later scheduled decision. Define latestLeft=IndicatorWindowAgo(left,1,'TradingDay'), latestRight=IndicatorWindowAgo(right,1,'TradingDay'), priorLeft=IndicatorWindowAgo(left,2,'TradingDay'), and priorRight=IndicatorWindowAgo(right,2,'TradingDay'). An upward completed-session crossing is gt(latestLeft,latestRight) AND lte(priorLeft,priorRight); reverse the comparisons for a downward crossing. Comparing the forming/current average against lag 1 can miss a crossing that occurs at the close after the scheduled decision: by the next decision the lag-1 relationship has already changed. A bare CrossAbove/CrossBelow impulse has a similar observation-versus-decision limitation. Preserve an explicitly requested partial-session/current-versus-prior comparison or observation-level impulse, and explain its sampling limitations rather than silently changing its clock. TradingDay references a confirmed session closing value; Day is elapsed calendar time, including for the underlying average window. ChartBar already excludes the forming candle, so preserve its intended candle identity and offset instead of blindly adding another lag. For other bar/session/decision references choose operands and lag lengths from the requested observation clock. Before diagnosing a crossover mismatch, inspect saved operand windows, observation/decision cadence, current and referenced values, and retained evaluation evidence. An outer comparison audit without inner operands cannot establish why the crossing was absent. Do not propose removing a valid numeric comparison as a repair.
@@ -1301,7 +1320,7 @@ export function CountTrue(condition: Condition, length: number = 1, interval: In
 export function CrossAbove(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "CrossAbove" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * CrossAbove and CrossBelow are numeric Indicators, not Conditions: with available operands they return 1 when a crossing is detected and 0 otherwise; an unavailable operand produces no value. Comparing the result with Value(0), for example gt(CrossAbove(left, right), Value(0)), is valid; passing the indicator directly to and/or is not. They compare consecutive market observations, not consecutive strategy decisions or completed chart candles. Stateful operands continue observing behind time and position gates, so a crossing before a scheduled decision can be 0 by the decision. Zero at that decision does not prove the underlying series never crossed. For an ordinary daily moving-average crossover strategy without a more specific observation clock, compare the two most recently completed trading sessions and disclose that execution follows confirmation at a later scheduled decision. Define latestLeft=IndicatorWindowAgo(left,1,'TradingDay'), latestRight=IndicatorWindowAgo(right,1,'TradingDay'), priorLeft=IndicatorWindowAgo(left,2,'TradingDay'), and priorRight=IndicatorWindowAgo(right,2,'TradingDay'). An upward completed-session crossing is gt(latestLeft,latestRight) AND lte(priorLeft,priorRight); reverse the comparisons for a downward crossing. Comparing the forming/current average against lag 1 can miss a crossing that occurs at the close after the scheduled decision: by the next decision the lag-1 relationship has already changed. A bare CrossAbove/CrossBelow impulse has a similar observation-versus-decision limitation. Preserve an explicitly requested partial-session/current-versus-prior comparison or observation-level impulse, and explain its sampling limitations rather than silently changing its clock. TradingDay references a confirmed session closing value; Day is elapsed calendar time, including for the underlying average window. ChartBar already excludes the forming candle, so preserve its intended candle identity and offset instead of blindly adding another lag. For other bar/session/decision references choose operands and lag lengths from the requested observation clock. Before diagnosing a crossover mismatch, inspect saved operand windows, observation/decision cadence, current and referenced values, and retained evaluation evidence. An outer comparison audit without inner operands cannot establish why the crossing was absent. Do not propose removing a valid numeric comparison as a repair.
@@ -1309,35 +1328,35 @@ export function CrossAbove(left: Indicator, right: Indicator): Indicator {
 export function CrossBelow(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "CrossBelow" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Hours since midnight in America/New_York time, including fractional hours. For example, 9:30 AM returns 9.5. Daylight saving time is handled automatically.
  */
 export function CurrentTimeHours(): Indicator {
   const d: Record<string, unknown> = { type: "CurrentTimeHours" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Minutes since midnight in America/New_York time, including fractional minutes. For example, 9:30 AM returns 570. Daylight saving time is handled automatically.
  */
 export function CurrentTimeMinutes(): Indicator {
   const d: Record<string, unknown> = { type: "CurrentTimeMinutes" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Seconds since midnight in America/New_York time, including fractions of a second. For example, 9:30 AM returns 34200. Daylight saving time is handled automatically.
  */
 export function CurrentTimeSeconds(): Indicator {
   const d: Record<string, unknown> = { type: "CurrentTimeSeconds" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Evaluation time in Unix seconds, including fractions. Use with ChartBar endTime for ordinary freshness comparisons; backtests use their simulated clock.
  */
 export function CurrentTimestamp(): Indicator {
   const d: Record<string, unknown> = { type: "CurrentTimestamp" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Inside a CountTrue historical condition, bind this operand at its value now while other operands use their historical observations. Elsewhere return the operand normally. Wrap a complete stateful operand, not an expression inside its recurrence.
@@ -1345,7 +1364,7 @@ export function CurrentTimestamp(): Indicator {
 export function CurrentValue(operand: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "CurrentValue" };
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Account-owned timestamp/value data uploaded through CSV or JSON ingestion. Range: User-defined numeric value.
@@ -1356,28 +1375,28 @@ export function CustomIndicator(asset: AssetArg, customIndicatorId: string): Ind
   const d: Record<string, unknown> = { type: "CustomIndicator" };
   setAsset(d, "targetAsset", asset);
   d["customIndicatorId"] = customIndicatorId;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The day of the month in America/New_York, from 1 through 31. Combine with Month and Year for a specific calendar date.
  */
 export function Date(): Indicator {
   const d: Record<string, unknown> = { type: "Date" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The weekday in America/New_York: Monday = 1 through Sunday = 7. Use Date for the day of the month.
  */
 export function Day(): Indicator {
   const d: Record<string, unknown> = { type: "Day" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of days since an AI agent was launched by this strategy. Useful for rate-limiting agent launches. Range: >= 0.
  */
 export function DaysSinceAgent(): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceAgent" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of days since an alert was triggered. Useful for rate-limiting alerts. Range: >= 0.
@@ -1386,7 +1405,7 @@ export function DaysSinceAgent(): Indicator {
 export function DaysSinceAlert(message: string): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceAlert" };
   d["message"] = message;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Calendar days since the asset's most recent earnings report. In backtests and live, this is the last actually-reported quarter at-or-before the decision time (no look-ahead). Use to time post-earnings entries (e.g. fade the gap after N days, or wait for the IV crush to settle). Range: >= 0 (0 on the report day; grows as time passes).
@@ -1395,14 +1414,14 @@ export function DaysSinceAlert(message: string): Indicator {
 export function DaysSinceEarnings(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceEarnings" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Elapsed days since the latest Filled-matching portfolio order stamped RebalanceOption, RebalanceOptionRenewal or RebalanceOptionFunding. It uses fill time and ignores strategy ID, so these strategies share a cooldown. Unfilled or canceled orders do not reset it. Range: >= 0 (days), or a large number if no RebalanceOption-generated order exists.
  */
 export function DaysSinceLastRebalanceOptionOrder(): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceLastRebalanceOptionOrder" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of days since the most recent option order matching the specified filters. Supports filtering by underlying, option type (call/put), spread type, direction (long/short), position effect (open/close), and days to expiration at order time. Range: >= 0 (days), or a large number if no matching order exists.
@@ -1425,7 +1444,7 @@ export function DaysSinceOptionOrder(underlying: string, optionType: OptionType,
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["orderStatus"] = orderStatus;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of days since the most recent order matching the specified filters. Range: >= 0 (days), or a large number if no matching order exists.
@@ -1437,14 +1456,14 @@ export function DaysSinceOrder(assets: AssetArg | AssetArg[], side: Side, orderS
   setAssets(d, "targetAssets", assets);
   d["side"] = side;
   d["orderStatus"] = orderStatus;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of days since the current strategy last produced an execution artifact. Counts same-strategy order rows, rebalance orders, and launched agents. Range: >= 0 (days), or a large number if the strategy has never fired.
  */
 export function DaysSinceStrategyFired(): Indicator {
   const d: Record<string, unknown> = { type: "DaysSinceStrategyFired" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Calendar days until the asset's next expected earnings report. The next date is an estimate: the last filed SEC earnings report plus the quarterly cadence (91 days), rolled forward once it passes. Backtests and live trading compute it identically from filings made at or before each moment, so a backtest never sees a report date before it is filed. Missing when the asset has no filed report in the last 400 days. Use to time entries and exits around earnings. Range: 0 to 91 (counts down toward the expected report; reads 0 in the final day before it, then rolls to 90 or 91 once the estimate passes).
@@ -1453,7 +1472,7 @@ export function DaysSinceStrategyFired(): Indicator {
 export function DaysUntilEarnings(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "DaysUntilEarnings" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Quotient of indicators.
@@ -1461,7 +1480,7 @@ export function DaysUntilEarnings(asset: AssetArg): Indicator {
 export function Divide(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Divide" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Highest high and lowest low over N bars with a midline. Breaks of either edge are breakout entries; the midline is the first pullback level. Range: Price scale.
@@ -1475,7 +1494,7 @@ export function DonchianChannel(asset: AssetArg, length: number = 20, interval: 
   setAsset(d, "targetAsset", asset);
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Macroeconomic data not tied to a specific asset.
@@ -1484,7 +1503,7 @@ export function DonchianChannel(asset: AssetArg, length: number = 20, interval: 
 export function Economic(metric: "NonfarmPayrolls" | "UnemploymentRate" | "MoneySupply" | "TreasuryYield3Month" | "CPI"): Indicator {
   const d: Record<string, unknown> = { type: "Economic" };
   d["metric"] = metric;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * SMA/EMA window interval Day means elapsed calendar time, including closed exchange dates. TradingDay uses the exchange-session clock for exchange-traded assets and skips closed dates while preserving within-session time. For a conventional N-day stock moving average, author interval TradingDay unless the request explicitly specifies elapsed calendar days. An outer TradingDay lag does not change an inner Day average into an N-session average. Preserve an explicit calendar-day request as Day. Continuous-market daily windows use 24-hour Day intervals. A TradingDay window can still have a forming current reading: choose completed-session references separately when the signal requires confirmed closes. ChartBar periods and offsets already identify completed candles; preserve that clock instead of substituting a time-window average.
@@ -1496,7 +1515,7 @@ export function ExponentialMovingAverage(asset: AssetArg, length: number, interv
   const d: Record<string, unknown> = { type: "ExponentialMovingAverage" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 export const EMA = ExponentialMovingAverage;
 /**
@@ -1507,7 +1526,7 @@ export function Exponentiation(operand: Indicator, exponent: number = 2): Indica
   const d: Record<string, unknown> = { type: "Exponentiation" };
   d["exponent"] = exponent;
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * A financial metric from a company's statements or derived valuation ratios.
@@ -1518,7 +1537,7 @@ export function Fundamental(asset: AssetArg, metric: FundamentalMetric): Indicat
   const d: Record<string, unknown> = { type: "Fundamental" };
   setAsset(d, "targetAsset", asset);
   d["metric"] = metric;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The gap size expressed as a percentage of the previous close. Range: Unbounded (percentage).
@@ -1527,7 +1546,7 @@ export function Fundamental(asset: AssetArg, metric: FundamentalMetric): Indicat
 export function GapPercentage(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "GapPercentage" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The dollar difference between today's opening price and yesterday's closing price. Range: Unbounded.
@@ -1536,7 +1555,7 @@ export function GapPercentage(asset: AssetArg): Indicator {
 export function GapSize(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "GapSize" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Heikin-Ashi candles built from COMPLETED one-minute bars in the regular session (9:30-15:59 bar opens; pre-market and after-hours bars are skipped), identically in backtests and live trading. The first bar seeds HA open = (O+C)/2 with its own high, low and close; after that HA close = (O+H+L+C)/4, HA open = (prior HA open + prior HA close)/2, HA high = max(H, HA open, HA close), HA low = min(L, HA open, HA close). The recursion carries across sessions and advances once per new bar. The streak line is the signed length of the current same-color run, counted from the color change (+3 on the third green candle, -3 on the third red); it reads 0 on a doji and for the rest of any run in which a candle shows an opposite-direction wick (a lower wick on green, an upper wick on red). Range: Price scale; streak is a signed integer.
@@ -1547,7 +1566,7 @@ export function HeikinAshi(asset: AssetArg, line: "open" | "high" | "low" | "clo
   const d: Record<string, unknown> = { type: "HeikinAshi" };
   setAsset(d, "targetAsset", asset);
   d["line"] = line;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The highest price reached during the current trading session. Range: > 0.
@@ -1556,7 +1575,22 @@ export function HeikinAshi(asset: AssetArg, line: "open" | "high" | "low" | "clo
 export function HighOfDay(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "HighOfDay" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
+}
+/**
+ * Point-in-time Hyperliquid Top-K winner rolling 7-day held-position consensus for a cryptocurrency or xyz-covered U.S. equity (lake.hyperliquid_consensus_daily). Each completed UTC day T ranks wallets per venue (native hyperliquid crypto separately from xyz equities) strictly by prior trailing 30-day after-fee closed P&L over [T-30, T-1] (never requiring 1-day profitability, which mean-reverts), then measures the trailing 7-day held-position direction ([T-6, T]) of those Top-K winners on each coin. Every row becomes visible at effective_at = T + 2 UTC days (00:00 UTC) with zero lookahead, surviving daily archive publication and an extra day of execution lag. Designed for weekly cross-asset ranking inside DynamicRebalance across Crypto or xyz-covered U.S. stocks rather than single-asset daily timing. measure (default Roll7PosBreadth): Roll7PosBreadth is (long - short) / activeTopWallets from -1.0 to 1.0, LongShare is long / activeTopWallets from 0.0 to 1.0, NetWallets is long minus short active top winners, ActiveTopWallets is the count of Top-K winners holding a non-zero position over the trailing 7 days. cohortSize (default 100) must be 50 or 100. minActiveWallets (default 1, up to cohortSize) returns no value when fewer top wallets are active on that asset. Coverage begins on 2025-11-18 (first effective readings 2025-11-20); assets without a fresh reading within 7 UTC days have no value.
+ * @param asset Crypto or xyz-covered U.S. stock; pass CANDIDATE inside a DynamicRebalance pipeline.
+ * @param measure Roll7PosBreadth (-1 to 1, verified default), LongShare (0 to 1), NetWallets (long minus short), or ActiveTopWallets.
+ * @param cohortSize Top-K strictly prior trailing 30-day after-fee winner cohort (50 or 100).
+ * @param minActiveWallets Minimum active top wallets holding a rolling 7-day position on the asset (returns no value below this).
+ */
+export function HyperliquidConsensus(asset: AssetArg, measure: "Roll7PosBreadth" | "LongShare" | "NetWallets" | "ActiveTopWallets" = "Roll7PosBreadth", cohortSize: number = 100, minActiveWallets: number = 1): Indicator {
+  const d: Record<string, unknown> = { type: "HyperliquidConsensus" };
+  setAsset(d, "targetAsset", asset);
+  d["measure"] = measure;
+  d["cohortSize"] = cohortSize;
+  d["minActiveWallets"] = minActiveWallets;
+  return asIndicator(d);
 }
 /**
  * Five-line trend system: Tenkan and Kijun midpoints, Senkou A/B cloud bands, and the Chikou lagging line. Lines are evaluated unshifted. Price above the cloud with Tenkan above Kijun is the full bullish alignment. Range: Price scale.
@@ -1572,7 +1606,7 @@ export function IchimokuCloud(asset: AssetArg, length: number = 9, interval: Int
   d["spanLength"] = spanLength;
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Constant-maturity at-the-money implied volatility for the underlying, built from the options chain (near-target-DTE expirations, |delta|≈0.50 call/put average, linearly interpolated). Units are annualized decimals (0.25 = 25%). Used on each candidate of a dynamic rebalance over a broad universe (all US stocks, an index or a watchlist), it reads options chains with Greeks for every stock in that universe instead of one underlying, so the run is heavier than with a named ticker or a specific asset list. Range: > 0 (annualized decimal).
@@ -1583,7 +1617,7 @@ export function ImpliedVolatility(asset: AssetArg, dte: number = 30): Indicator 
   const d: Record<string, unknown> = { type: "ImpliedVolatility" };
   setAsset(d, "targetAsset", asset);
   d["dte"] = dte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Daily level for a market index or benchmark (e.g. VIX, SPX) from hydrated index price data — not a tradable equity price. Range: Unbounded (index points).
@@ -1592,7 +1626,7 @@ export function ImpliedVolatility(asset: AssetArg, dte: number = 30): Indicator 
 export function Index(metric: "VIX" | "SPX" | "NDX" | "DJI" | "RUT" | "SKEW" | "VVIX" | "USDBROAD" | "TNX" = "VIX"): Indicator {
   const d: Record<string, unknown> = { type: "Index" };
   d["metric"] = metric;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Retain the operand from matching observations: First, Latest, Maximum, or Minimum. Ordinary conditions decide when to capture. An optional window expires observations; TradingDay skips closed exchange dates. Use this to freeze a qualified setup before entry or ratchet a numeric level, not IndicatorAtEntry when no fill exists yet.
@@ -1606,7 +1640,7 @@ export function IndicatorAtCondition(operand: Indicator, condition: Condition, s
   if (initialValue !== undefined) d["initialValue"] = initialValue;
   d.indicators = [operand];
   if (length !== undefined || interval !== undefined) d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The value an indicator held at a matching fill of the asset. The entry anchor chooses the fill: LatestFill (the default) follows the most recent matching fill; HoldingEntry preserves the original holding entry when shares are added. The captured level stays fixed instead of rolling forward. In the form, a candidate-bound condition may leave the asset empty and the surrounding action supplies it; SDK code always passes the asset, using CANDIDATE inside a rebalance pipeline.
@@ -1621,7 +1655,7 @@ export function IndicatorAtEntry(operand: Indicator, asset: AssetArg, side: Side
   d["orderStatus"] = orderStatus;
   d["anchor"] = anchor;
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Captures the first non-null evaluated indicator value at or after the configured number of minutes after market open. The captured value is then frozen until its next daily reset. A delayed evaluation can capture after the target minute.
@@ -1631,7 +1665,7 @@ export function IndicatorAtMinutesAfterOpen(operand: Indicator, minutesAfterOpen
   const d: Record<string, unknown> = { type: "IndicatorAtMinutesAfterOpen" };
   d["minutesAfterOpen"] = minutesAfterOpen;
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Computes the Exponential Moving Average of any other indicator. TradingDay follows the input markets: crypto-only inputs use elapsed 24-hour days, including weekends, just like Day. Stock, option, mixed-market and asset-free expressions use confirmed exchange sessions. The window does not change intraday prices into daily closing prices. TradingMinute counts regular-session minutes the same way, so a 70 TradingMinute window at 9:45 reaches back to 3:06 PM on the prior session (the overnight gap is one step); crypto-only inputs use elapsed minutes. It allows at most 1439 minutes; use TradingDay for longer lookbacks. Indicators read every tick have no TradingMinute value outside regular hours, and windows over a ChartBar keep the value of its latest completed candle.
@@ -1642,7 +1676,7 @@ export function IndicatorExponentialMovingAverage(operand: Indicator, length: nu
   const d: Record<string, unknown> = { type: "IndicatorExponentialMovingAverage" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Rolling maximum of one numeric operand over a time window. ChartBar observations keep their completed candle end time; repeated reads do not extend their age. Available history is used, so express full-history coverage separately.
@@ -1653,7 +1687,7 @@ export function IndicatorMaximum(operand: Indicator, length: number = 30, interv
   const d: Record<string, unknown> = { type: "IndicatorMaximum" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Computes the MAD of any indicator over a window. Less sensitive to outliers than standard deviation.
@@ -1664,7 +1698,7 @@ export function IndicatorMeanAbsoluteDeviation(operand: Indicator, length: numbe
   const d: Record<string, unknown> = { type: "IndicatorMeanAbsoluteDeviation" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Rolling minimum of one numeric operand over a time window. ChartBar observations keep their completed candle end time; repeated reads do not extend their age. Available history is used, so express full-history coverage separately.
@@ -1675,7 +1709,7 @@ export function IndicatorMinimum(operand: Indicator, length: number = 30, interv
   const d: Record<string, unknown> = { type: "IndicatorMinimum" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The percentage change of any indicator over a window.
@@ -1686,7 +1720,7 @@ export function IndicatorRateOfChange(operand: Indicator, length: number = 30, i
   const d: Record<string, unknown> = { type: "IndicatorRateOfChange" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Computes the Simple Moving Average of any other indicator over a window. TradingDay follows the input markets: crypto-only inputs use elapsed 24-hour days, including weekends, just like Day. Stock, option, mixed-market and asset-free expressions use confirmed exchange sessions. The window does not change intraday prices into daily closing prices. TradingMinute counts regular-session minutes the same way, so a 70 TradingMinute window at 9:45 reaches back to 3:06 PM on the prior session (the overnight gap is one step); crypto-only inputs use elapsed minutes. It allows at most 1439 minutes; use TradingDay for longer lookbacks. Indicators read every tick have no TradingMinute value outside regular hours, and windows over a ChartBar keep the value of its latest completed candle.
@@ -1697,7 +1731,7 @@ export function IndicatorSimpleMovingAverage(operand: Indicator, length: number 
   const d: Record<string, unknown> = { type: "IndicatorSimpleMovingAverage" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Computes the standard deviation of any indicator over a window.
@@ -1708,7 +1742,7 @@ export function IndicatorStandardDeviation(operand: Indicator, length: number = 
   const d: Record<string, unknown> = { type: "IndicatorStandardDeviation" };
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Value at an elapsed time in the past. TradingDay instead reads the confirmed closing value of the reference exchange session, including early closes. Missing session evidence returns no value; initialValue applies before enough history exists.
@@ -1720,7 +1754,7 @@ export function IndicatorWindowAgo(operand: Indicator, length: number, interval:
   if (initialValue !== undefined) d["initialValue"] = initialValue;
   d.indicators = [operand];
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * News sentiment about an industry over its last lookbackDays daily news snapshots (default 1, the latest). industry is one of the canonical industry tags (the same list IsIndustry uses). Headlines come from the GDELT global news feed, and a fine-tuned model scores every headline that mentions the industry: whether it is really about the industry, and whether it is positive, neutral or negative news for it (a headline it calls neutral scores 0; others score from -1.0 to 1.0). Each trading day has one snapshot at 09:15 New York, and a headline counts toward the first session whose 09:15 cutoff is at or after the time GDELT published it. Backtests and live trading read the same rows. lookbackDays counts trading sessions whether or not the industry had news in them; a single session is noisy, and about 20 sessions is the usual window for a sentiment rule. Only headlines the model judges to be about the industry count, and copies of one story within 7 days count once per session. measure (default Mean): Mean is the average sentiment from -1.0 to 1.0, Median is the middle score (the average of the two middle scores for an even count), NetCount is positive minus negative headlines, ArticleCount is the number of qualifying headlines. Coverage begins on 2019-09-23: a window reaching earlier is measured over the sessions since then, and the backtest warns that it held less history than configured. Every measure has no value across sessions with no published snapshot, or when the latest snapshot due has not been published. Mean and Median also have no value when the window holds no qualifying headline; the counts are then 0. The value is the same for every asset: it takes no target asset. includeMemberCompanies (default false): also count headlines about the industry's member companies. A headline the model judges to be about a company (for example "SpaceX valuation hits a record") then counts toward every industry that company belongs to with core or material exposure in NexusTrade's industry classification, including companies not yet listed, by SEC CIK. A headline counts once per industry even when it names several member companies or also names the industry, scored by its industry score when it has one and otherwise by its score for the member company it is most about (ties to the numerically lowest SEC CIK); copies of one story count once per session across both kinds. Membership is the company's classification public when the headline appeared, or its first classification for headlines before that, so older history, and the history placed for a newly listed company, uses a membership that became known later. Default false reads exactly the headlines that name the industry.
@@ -1735,14 +1769,14 @@ export function IndustryNewsSentiment(industry: "technology" | "financialService
   d["measure"] = measure;
   d["lookbackDays"] = lookbackDays;
   d["includeMemberCompanies"] = includeMemberCompanies;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The starting value of the portfolio when it was created or when the backtest began. Range: > 0.
  */
 export function InitialValue(): Indicator {
   const d: Record<string, unknown> = { type: "InitialValue" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Disclosed purchases (code P, including open-market or private transactions), sales (code S), and a separate exact-owner AwardCount for code A issuer grants or other acquisitions over a trailing publication window. AcquisitionCount combines code P and code A as distinct acquisition signals for modeled follower strategies; awards are not reclassified as purchases or sales and do not prove vested common-share ownership. Exact-owner strategies use versioned common-share, call/put, and issuer-award evidence; exercises and warrants are excluded from tradable purchase signals. A signal becomes eligible when its filing is public, never on an earlier transaction date. Range: Dollars, shares, counts or budget percent; unknown owner/amendment coverage has no value.
@@ -1760,7 +1794,7 @@ export function InsiderTrades(asset: AssetArg, metric: "NetValue" | "BuyValue" |
   if (ownerCik !== undefined) d["ownerCik"] = ownerCik;
   if (issuerCik !== undefined) d["issuerCik"] = issuerCik;
   if (instrument !== undefined) d["instrument"] = instrument;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Institutional positions in the asset disclosed on SEC Form 13F. Naming a manager follows one institution; an empty manager reads every manager holding the asset (SDK code passes an empty string). Level metrics read the latest quarter whose filing became public on or before the evaluation date; change metrics compare it with the quarter before. Positions are never summed across quarters, and an amended filing replaces the original only from the moment the amendment became public. Range: Counts, shares, dollars or a top-5 share of holdings; 0 when no 13F naming the asset was public within the window.
@@ -1777,7 +1811,7 @@ export function InstitutionalHoldings(asset: AssetArg, manager: string, metric: 
   d["metric"] = metric;
   d["windowDays"] = windowDays;
   d["instrument"] = instrument;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns 1 if the asset matches a specific symbol. Useful for including specific assets in multi-asset strategies.
@@ -1788,7 +1822,7 @@ export function IsAsset(matchAsset: AssetArg, asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "IsAsset" };
   setAsset(d, "matchAsset", matchAsset);
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns 1 if the asset matches Stock, Cryptocurrency, Option or Other, and 0 otherwise. ETFs are Stock assets; use separate stock metadata or a universe filter to select ETFs.
@@ -1799,7 +1833,7 @@ export function IsAssetType(asset: AssetArg, assetType: AssetType = "Stock"): In
   const d: Record<string, unknown> = { type: "IsAssetType" };
   setAsset(d, "targetAsset", asset);
   d["assetType"] = assetType;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns 1 if the asset is a member of a specified index, 0 otherwise.
@@ -1810,7 +1844,7 @@ export function IsIndexMember(asset: AssetArg, index: "SP500" | "NASDAQ100" | "D
   const d: Record<string, unknown> = { type: "IsIndexMember" };
   setAsset(d, "targetAsset", asset);
   d["index"] = index;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns 1 if the asset belongs to a specified industry, 0 otherwise. Over 100 categories supported including Artificial Intelligence, Semiconductor, Electric Vehicles, Space Exploration, Healthcare, Biotechnology, Cloud Computing, Cybersecurity, Renewable Energy, and many more.
@@ -1821,7 +1855,7 @@ export function IsIndustry(asset: AssetArg, industry: "technology" | "financialS
   const d: Record<string, unknown> = { type: "IsIndustry" };
   setAsset(d, "targetAsset", asset);
   d["industry"] = ({"informationTechnology":"technology","personalAndHouseholdGoods":"householdProducts","investing":"assetManagement","spaceExploration":"space","alternativeEnergy":"cleanEnergy","clothesAndApparal":"fashionAndApparel","computationalChemistry":"computationalDrugDiscovery","customerEngagement":"customerExperienceSoftware","dataVisualization":"analytics","graphicsCard":"gpuAndAccelerators","materialScience":"advancedMaterials","medicine":"pharmaceuticals","messaging":"collaborationSoftware","phones":"consumerElectronics","security":"cybersecurity","socialNetwork":"socialMedia","television":"streaming","videoConferencing":"collaborationSoftware","videos":"streaming","waterPurifaction":"waterInfrastructure","waterTreatment":"waterInfrastructure"} as Record<string, string>)[industry] ?? industry;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns 1 if the asset does NOT match a specific symbol. Useful for excluding specific assets.
@@ -1832,7 +1866,7 @@ export function IsNotAsset(matchAsset: AssetArg, asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "IsNotAsset" };
   setAsset(d, "matchAsset", matchAsset);
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Constant-maturity ATM implied volatility divided by annualized close-to-close realized volatility (HV) over hvWindow trading days. Values > 1 mean options are pricing more vol than recently realized. Used on each candidate of a dynamic rebalance over a broad universe (all US stocks, an index or a watchlist), it reads options chains with Greeks for every stock in that universe instead of one underlying, so the run is heavier than with a named ticker or a specific asset list. Range: > 0.
@@ -1843,7 +1877,7 @@ export function IVHVRatio(asset: AssetArg, hvWindow: number = 20): Indicator {
   const d: Record<string, unknown> = { type: "IVHVRatio" };
   setAsset(d, "targetAsset", asset);
   d["hvWindow"] = hvWindow;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Percent of sessions in the lookback window whose constant-maturity ATM IV was strictly below today's (0–100). Distinct from IV Rank. Used on each candidate of a dynamic rebalance over a broad universe (all US stocks, an index or a watchlist), it reads options chains with Greeks for every stock in that universe instead of one underlying, so the run is heavier than with a named ticker or a specific asset list. Range: 0–100.
@@ -1855,7 +1889,7 @@ export function IVPercentile(asset: AssetArg, length: number = 252, interval: In
   const d: Record<string, unknown> = { type: "IVPercentile" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Where today's constant-maturity ATM IV sits between the lookback window's high and low: (IV − IV_low) / (IV_high − IV_low) × 100. Distinct from IV Percentile. Used on each candidate of a dynamic rebalance over a broad universe (all US stocks, an index or a watchlist), it reads options chains with Greeks for every stock in that universe instead of one underlying, so the run is heavier than with a named ticker or a specific asset list. Range: 0–100.
@@ -1867,7 +1901,7 @@ export function IVRank(asset: AssetArg, length: number = 252, interval: Interval
   const d: Record<string, unknown> = { type: "IVRank" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * EMA midline with ATR bands above and below. Tighter than Bollinger in calm tape, so closes outside the bands mean stronger conviction moves. Range: Price scale.
@@ -1883,7 +1917,7 @@ export function KeltnerChannel(asset: AssetArg, length: number = 20, interval: I
   d["multiplier"] = multiplier;
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The most recent regular cash dividend per share whose ex-dividend date is on or before the evaluation date (America/New_York), split-adjusted onto today's share basis, special dividends excluded. Returns null when the asset has no regular dividend on or before that date. Each payment is one observation for TrailingSum, so TrailingSum(LastDividend(asset), 4) sums the last four payments, which is trailing-twelve-month dividends for a quarterly payer (use 12 for a monthly payer).
@@ -1892,7 +1926,7 @@ export function KeltnerChannel(asset: AssetArg, length: number = 20, interval: I
 export function LastDividend(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "LastDividend" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The execution price of the most recent order matching the specified filters. Range: > 0.
@@ -1905,7 +1939,7 @@ export function LastOrderPrice(asset: AssetArg, side: Side, orderStatus: OrderSt
   setAsset(d, "targetAsset", asset);
   d["side"] = side;
   d["orderStatus"] = orderStatus;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Logarithm of an indicator with a specified base.
@@ -1915,7 +1949,7 @@ export function Log(operand: Indicator, base: number = 10): Indicator {
   const d: Record<string, unknown> = { type: "Log" };
   d["base"] = base;
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The lowest price reached during the current trading session. Range: > 0.
@@ -1924,7 +1958,7 @@ export function Log(operand: Indicator, base: number = 10): Indicator {
 export function LowOfDay(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "LowOfDay" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The maximum value of two or more indicators. The SDK builder takes exactly two operands; nest it to compare more.
@@ -1932,7 +1966,7 @@ export function LowOfDay(asset: AssetArg): Indicator {
 export function Max(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Max" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The largest peak-to-trough percentage decline of the asset's price inside the window, reported as a positive number: 10 means a 10% fall from a high to a later low, and 0 means the price never fell below an earlier price in the window. Measures worst-case downside risk. Range: 0 to 100 (percent, never negative).
@@ -1944,7 +1978,7 @@ export function MaxDrawdown(asset: AssetArg, length: number = 30, interval: Inte
   const d: Record<string, unknown> = { type: "MaxDrawdown" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The maximum trough-to-peak percentage increase over a window. Range: >= 0 (percentage).
@@ -1956,7 +1990,7 @@ export function MaxDrawup(asset: AssetArg, length: number = 30, interval: Interv
   const d: Record<string, unknown> = { type: "MaxDrawup" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The highest of the asset's observed prices over a window, including the current one. Each observation is the price at that time (a completed day contributes its close, a completed minute its closing price), not an intrabar high. Range: > 0.
@@ -1968,7 +2002,7 @@ export function MaximumPrice(asset: AssetArg, length: number = 30, interval: Int
   const d: Record<string, unknown> = { type: "MaximumPrice" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The minimum value of two or more indicators. The SDK builder takes exactly two operands; nest it to compare more.
@@ -1976,7 +2010,7 @@ export function MaximumPrice(asset: AssetArg, length: number = 30, interval: Int
 export function Min(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Min" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The lowest of the asset's observed prices over a window, including the current one. Each observation is the price at that time (a completed day contributes its close, a completed minute its closing price), not an intrabar low. Range: > 0.
@@ -1988,7 +2022,7 @@ export function MinimumPrice(asset: AssetArg, length: number = 30, interval: Int
   const d: Record<string, unknown> = { type: "MinimumPrice" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Difference between indicators.
@@ -1996,7 +2030,7 @@ export function MinimumPrice(asset: AssetArg, length: number = 30, interval: Int
 export function Minus(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Minus" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The high of the most recently COMPLETED one-minute bar. The bar that opens at 9:30 is readable from 9:31, identically in backtests and live trading; the forming bar is never used. Not the day's high (use High of Day). Pre-market and after-hours bars count. Strategies using it run on one-minute data. Range: > 0.
@@ -2005,7 +2039,7 @@ export function Minus(left: Indicator, right: Indicator): Indicator {
 export function MinuteBarHigh(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "MinuteBarHigh" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The low of the most recently COMPLETED one-minute bar. The bar that opens at 9:30 is readable from 9:31, identically in backtests and live trading; the forming bar is never used. Not the day's low (use Low of Day). Pre-market and after-hours bars count. Strategies using it run on one-minute data. Range: > 0.
@@ -2014,21 +2048,21 @@ export function MinuteBarHigh(asset: AssetArg): Indicator {
 export function MinuteBarLow(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "MinuteBarLow" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Whole minutes since the regular US market open (9:30 AM ET), read from the Eastern clock. The value is not clamped to the session: it is negative before the open and keeps rising above 390 after the 4:00 PM close. Range: 0 to 390 during a regular session; negative before 9:30 AM ET and above 390 after the close.
  */
 export function MinutesAfterOpen(): Indicator {
   const d: Record<string, unknown> = { type: "MinutesAfterOpen" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of minutes since an AI agent was launched by this strategy. Useful for fine-grained rate-limiting of agent launches within a single day. Range: >= 0.
  */
 export function MinutesSinceAgent(): Indicator {
   const d: Record<string, unknown> = { type: "MinutesSinceAgent" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of minutes since an alert was triggered. Useful for fine-grained rate-limiting of alerts within a single day. Range: >= 0.
@@ -2037,7 +2071,7 @@ export function MinutesSinceAgent(): Indicator {
 export function MinutesSinceAlert(message: string): Indicator {
   const d: Record<string, unknown> = { type: "MinutesSinceAlert" };
   d["message"] = message;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The number of minutes since the most recent option order matching the specified filters. Same filters as Days Since Option Order but measured in minutes for intraday strategies. Range: >= 0 (minutes), or a large number if no matching order exists.
@@ -2060,7 +2094,7 @@ export function MinutesSinceOptionOrder(underlying: string, optionType: OptionTy
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["orderStatus"] = orderStatus;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Same as Days Since Order but measured in minutes. Useful for intraday strategies. Range: >= 0 (minutes).
@@ -2074,14 +2108,14 @@ export function MinutesSinceOrder(assets: AssetArg | AssetArg[], side: Side, ord
   d["side"] = side;
   d["orderStatus"] = orderStatus;
   if (clock !== undefined) d["clock"] = clock;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Whole minutes until the US equity session close, read from the Eastern clock. The close is that day's real session close, so an early-close day counts down to 1:00 PM ET instead of 4:00 PM. The value is not clamped to the session: it is negative after the close and above 390 before the 9:30 AM open. Range: 0 to 390 during a regular session (0 to 210 on a 1:00 PM early close); negative after the close and above 390 before the open.
  */
 export function MinutesUntilClose(): Indicator {
   const d: Record<string, unknown> = { type: "MinutesUntilClose" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Volume-weighted RSI: money flow direction over N bars on a 0-100 scale. Above 80 is overbought, below 20 oversold. Requires volume data. Range: 0 to 100.
@@ -2093,14 +2127,14 @@ export function MoneyFlowIndex(asset: AssetArg, length: number = 14, interval: I
   const d: Record<string, unknown> = { type: "MoneyFlowIndex" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The current month (1–12).
  */
 export function Month(): Indicator {
   const d: Record<string, unknown> = { type: "Month" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * MACD line (fast EMA minus slow EMA), its signal EMA, or the histogram (MACD minus signal). Classic trend/momentum indicator. Range: Positive or negative for all three lines, in price units: each is a difference of moving averages, not a price level.
@@ -2119,7 +2153,7 @@ export function MovingAverageConvergenceDivergence(asset: AssetArg, fastLength: 
   d["signalLength"] = signalLength;
   d["interval"] = interval;
   d["line"] = line;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Product of indicators.
@@ -2127,7 +2161,7 @@ export function MovingAverageConvergenceDivergence(asset: AssetArg, fastLength: 
 export function Multiply(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Multiply" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Negates an indicator's value.
@@ -2135,7 +2169,7 @@ export function Multiply(left: Indicator, right: Indicator): Indicator {
 export function Negative(operand: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Negative" };
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * True when a newly public Form 4 version matches the selected owner, issuer, role, instrument and action and awaits a strategy decision. Exact-owner corrections count as new versions. A company CIK without an owner watches every reporting owner at that company, and a joint filing fires once. A handled event does not fire again on later price ticks; unverified owner coverage has no value, and a company is only as covered as its least-covered matching owner. Range: 1 while a public Form 4 version awaits a decision; otherwise 0.
@@ -2152,7 +2186,7 @@ export function NewInsiderDisclosure(ownerCik?: string, issuerCik?: string, role
   d["role"] = role;
   d["instrument"] = instrument;
   d["disclosureAction"] = disclosureAction;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * True when an exact manager CIK has a newly public 13F filing or amendment this strategy has not handled. Each accession creates one decision; later price ticks do not repeat it. The current InstitutionalHoldings book still sets target positions. Range: 1 while a public filing awaits a decision; otherwise 0.
@@ -2161,7 +2195,7 @@ export function NewInsiderDisclosure(ownerCik?: string, issuerCik?: string, role
 export function NewInstitutionalFiling(manager: string): Indicator {
   const d: Record<string, unknown> = { type: "NewInstitutionalFiling" };
   d["manager"] = manager;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * True when a selected member has a newly public equity or option trade disclosure that this strategy has not handled. Corrections count when they become public. A handled disclosure does not fire again on later price ticks. Range: 1 while a new disclosure awaits a decision; otherwise 0.
@@ -2174,7 +2208,7 @@ export function NewPoliticalDisclosure(memberId: string, instrument: Instrument2
   d["memberId"] = memberId;
   d["instrument"] = instrument;
   d["disclosureAction"] = disclosureAction;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * News sentiment about the asset over its last lookbackDays daily news snapshots (default 1, the latest). Headlines come from the GDELT global news feed, and a fine-tuned model scores every headline that names the company: whether it is really about the company, and whether it is positive, neutral or negative news for it (a headline it calls neutral scores 0; others score from -1.0 to 1.0). Each trading day has one snapshot at 09:15 New York, and a headline counts toward the first session whose 09:15 cutoff is at or after the time GDELT published it. Backtests and live trading read the same rows. lookbackDays counts trading sessions whether or not the asset had news in them; a single session is noisy, and about 20 sessions is the usual window for a sentiment rule. Only headlines the model judges to be about the company count, and copies of one story within 7 days count once per session. measure (default Mean): Mean is the average sentiment from -1.0 to 1.0, Median is the middle score (the average of the two middle scores for an even count), NetCount is positive minus negative headlines, ArticleCount is the number of qualifying headlines. Coverage begins on 2019-09-23: a window reaching earlier is measured over the sessions since then, and the backtest warns that it held less history than configured. Every measure has no value across sessions with no published snapshot, or when the latest snapshot due has not been published. Mean and Median also have no value when the window holds no qualifying headline; the counts are then 0. Headlines are matched to the issuer, so every listed share class reads the same news and META reads Facebook-era headlines.
@@ -2187,14 +2221,14 @@ export function NewsSentiment(asset: AssetArg, measure: Measure = "Mean", lookba
   setAsset(d, "targetAsset", asset);
   d["measure"] = measure;
   d["lookbackDays"] = lookbackDays;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * True on the first evaluated trading tick of an ISO week until the strategy makes a decision. A no-order decision still consumes that week, and live portfolios persist the decision through a restart. Use with an option disclosure trigger for modeled maintenance. Range: 1 while this week's first decision is pending; otherwise 0.
  */
 export function NewTradingWeek(): Indicator {
   const d: Record<string, unknown> = { type: "NewTradingWeek" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Running total of signed volume: adds the bar's volume on up closes, subtracts on down closes. Rising OBV with flat price is accumulation. Range: Unbounded (cumulative).
@@ -2205,7 +2239,7 @@ export function OnBalanceVolume(asset: AssetArg, interval: Interval = "Day"): In
   const d: Record<string, unknown> = { type: "OnBalanceVolume" };
   setAsset(d, "targetAsset", asset);
   d["interval"] = interval;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The price of an asset at market open. Range: > 0.
@@ -2214,7 +2248,7 @@ export function OnBalanceVolume(asset: AssetArg, interval: Interval = "Day"): In
 export function OpeningPrice(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "OpeningPrice" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the total collateral locked across option spreads matching the filter. Range: 0 to ∞ (dollars).
@@ -2233,7 +2267,7 @@ export function OptionCollateral(underlying: string, optionType: OptionType, dir
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the minimum or maximum days since entry across option spreads matching the filter. Range: 0 to ∞.
@@ -2254,7 +2288,7 @@ export function OptionDaysHeld(underlying: string, optionType: OptionType, direc
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["minOrMax"] = minOrMax;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the minimum or maximum days to expiration across option spreads matching the filter. Range: 0 to 365+.
@@ -2275,14 +2309,14 @@ export function OptionDaysToExpiration(underlying: string, optionType: OptionTyp
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["minOrMax"] = minOrMax;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Sum of absolute option leg marks divided by portfolio value (percent). Matches gross deployment audits. Unfiltered portfolio-wide only. Range: 0% to ∞.
  */
 export function OptionGrossExposurePercent(): Indicator {
   const d: Record<string, unknown> = { type: "OptionGrossExposurePercent" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the number of open option contract positions/legs matching the filter criteria. Portfolio-wide (no underlying, option type, direction, or spread filters): open legs plus legs reserved by earlier true OpenOption signals in the same tick's strategy loop. Filtered counts (e.g. per ticker) use open legs only. Use Option Spread Count for multi-leg spread groups. Range: 0 to ∞.
@@ -2301,7 +2335,7 @@ export function OptionPositionCount(underlying: string, optionType: OptionType, 
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Peak-to-current drawdown of the aggregated P&L percentage across option spreads matching the filter. Stateful counterpart of the Option Position P&L% indicator (OptionPositionPercentChange): while that indicator returns the current P&L percentage, this one tracks the highest value observed and returns how far the position has fallen from that peak. Resets when no matching spreads remain so a fresh entry starts from a clean peak. Range: >= 0 (percentage points of P&L).
@@ -2320,7 +2354,7 @@ export function OptionPositionMaxDrawdown(underlying: string, optionType: Option
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the weighted average P&L percentage across option spreads matching the filter. Range: -100% to ∞.
@@ -2339,7 +2373,7 @@ export function OptionPositionPercentChange(underlying: string, optionType: Opti
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the total market value of option spreads matching the filter criteria. Range: 0 to ∞ (dollars).
@@ -2358,7 +2392,7 @@ export function OptionPositionValue(underlying: string, optionType: OptionType, 
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the net realized P&L in dollars from CLOSED option positions matching the filter, long and short alike. Losing closes count as negative. Measures closes only and subtracts nothing for premium already spent. Lookback Days limits it to closes within that many days of the evaluation date; omit it for the whole life of the book. Range: -∞ to ∞ (dollars).
@@ -2375,7 +2409,7 @@ export function OptionRealizedPnL(underlying: string, optionType: OptionType, di
   d["direction"] = direction;
   d["spreadType"] = spreadType;
   if (lookbackDays !== undefined) d["lookbackDays"] = lookbackDays;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns realized option premium still available to spend: net realized P&L from closed short option positions, minus premium already spent by opens sized with Percent of Realized Premium. Proceeds from closing long options are not added back. This is the balance that allocation sizes against. It goes negative when closed shorts lost money, and a negative balance funds nothing. Lookback Days limits it to activity within that many days of the evaluation date; omit it for the whole life of the book. Range: -∞ to ∞ (dollars).
@@ -2386,7 +2420,7 @@ export function OptionRealizedPremium(underlying: string, lookbackDays?: number)
   const d: Record<string, unknown> = { type: "OptionRealizedPremium" };
   d["underlying"] = underlying;
   if (lookbackDays !== undefined) d["lookbackDays"] = lookbackDays;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the number of distinct economic open multi-leg option spreads matching the filter criteria, deduplicating equal economic spread keys. Does not count standalone single-leg option positions. Range: 0 to ∞.
@@ -2405,7 +2439,7 @@ export function OptionSpreadCount(underlying: string, optionType: OptionType, di
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the net price per share paid or collected to open the option spreads matching the filter: positive for a net debit, negative for a net credit. Several matching spreads average by contracts. Has no value when no matching spread is open. Use it as an option limit amount to price one spread off another spread's fill; wrap a credit spread's price in Absolute Value first, because a limit must be positive. Range: -∞ to ∞ (dollars per share).
@@ -2424,7 +2458,7 @@ export function OptionSpreadEntryPrice(underlying: string, optionType: OptionTyp
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the strike price of one leg (short or long) of the open option spreads matching the filter. Min or Max picks across several matching spreads. Has no value when no matching spread is open. Use it as an option leg's strike, with Strike Distance Type set to strike, to trade exactly a held spread's strike, for example selling a credit vertical at the same short strike as a filled debit vertical to leg into a butterfly. Range: 0 to ∞ (strike price in dollars).
@@ -2447,7 +2481,7 @@ export function OptionSpreadLegStrike(underlying: string, optionType: OptionType
   if (maxDte !== undefined) d["maxDte"] = maxDte;
   d["leg"] = leg;
   d["minOrMax"] = minOrMax;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Returns the total unrealized P&L in dollars across option spreads matching the filter. Range: -∞ to ∞ (dollars).
@@ -2466,7 +2500,7 @@ export function OptionUnrealizedPnL(underlying: string, optionType: OptionType, 
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Trailing stop-and-reverse level that accelerates toward price as the trend extends. Price crossing the SAR flips the trend. Range: Price scale.
@@ -2481,7 +2515,7 @@ export function ParabolicSar(asset: AssetArg, interval: Interval = "Day", step: 
   d["interval"] = interval;
   d["step"] = step;
   d["maximum"] = maximum;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Sum of two or more indicators. The SDK builder takes exactly two operands; nest it to add more.
@@ -2489,7 +2523,7 @@ export function ParabolicSar(asset: AssetArg, interval: Interval = "Day", step: 
 export function Plus(left: Indicator, right: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "Plus" };
   d.indicators = [left, right];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * A member's publicly known equity or option purchase dollars divided by the sum of both, across all disclosed tickers. Event versions enter only when public. Unclassified instruments are excluded. purchaseScope defaults to AllPurchases for historical flow. RemainingLots sums surviving original purchase costs after reported full sales and exercises, excluding unresolved ticker buckets. Unknown partial quantities retain their estimate. Neither setting is current market value or verified holdings. Range: 0 to 100 percent; zero before a qualifying purchase.
@@ -2504,7 +2538,7 @@ export function PoliticalPurchaseShare(memberId: string, instrument: Instrument2
   d["instrument"] = instrument;
   d["amountBasis"] = amountBasis;
   d["purchaseScope"] = purchaseScope;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Trades by members of Congress in the asset, from the unified House and Senate disclosure lake, over a trailing window. A trade counts from the moment its report became public, never its trade date, and an amended report changes a value only from the moment the amendment became public. Amount metrics can use the lower, midpoint, or upper end of every disclosed range. Equity disclosures are the default; confirmed option disclosures can be selected separately for numeric activity. Held requires Equity and reads the member's whole public record instead: 1 while their latest equity disclosure for the asset is a purchase or partial sale, 0 after a full sale. Held is a disclosure signal, not verified holdings or share quantity. RemainingBuyAmount reads the full public history and sums original purchase ranges of remaining lots after full sales and exercises. Unknown partial quantities retain their purchase amount estimate; sale proceeds are never subtracted. This is estimated remaining cost, not current market value. Printed expirations identify lots but do not implicitly end modeled renewal exposure. Range: Disclosed amount-range values or counts over the window, or 1/0 for Held; 0 when no matching trade was disclosed.
@@ -2527,14 +2561,14 @@ export function PoliticalTrades(asset: AssetArg, filer: string, metric: "NetAmou
   d["instrument"] = instrument;
   d["chamber"] = chamber;
   d["memberId"] = memberId;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The total current value of your portfolio (cash + all positions). Range: >= 0.
  */
 export function PortfolioValue(): Indicator {
   const d: Record<string, unknown> = { type: "PortfolioValue" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Original filled entry price for the current holding. Added shares preserve this original anchor; closing the holding resets it.
@@ -2543,7 +2577,7 @@ export function PortfolioValue(): Indicator {
 export function PositionEntryPrice(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PositionEntryPrice" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The maximum percentage decline in the position's unrealized P&L from its peak. Aggregates the stock or crypto holding plus all option spreads on that underlying. Returns 0 at a new high water mark; rises as P&L falls below the peak, so it is never negative. Range: >= 0 (percentage points of P&L).
@@ -2552,7 +2586,7 @@ export function PositionEntryPrice(asset: AssetArg): Indicator {
 export function PositionMaxDrawdown(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PositionMaxDrawdown" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The percentage increase of the asset's current market price from the lowest price observed by this indicator. Share purchases and sales do not change the calculation; it does not use position cost basis. Range: >= 0 (percentage).
@@ -2561,7 +2595,7 @@ export function PositionMaxDrawdown(asset: AssetArg): Indicator {
 export function PositionMaxDrawup(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PositionMaxDrawup" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Exchange trading minutes since the current holding's last new high. Closed-market minutes do not count. Added shares preserve the holding's observation path.
@@ -2570,7 +2604,7 @@ export function PositionMaxDrawup(asset: AssetArg): Indicator {
 export function PositionMinutesSinceHigh(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PositionMinutesSinceHigh" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Highest observed price since the current holding's original entry. Added shares preserve the peak path; closing resets it.
@@ -2579,7 +2613,7 @@ export function PositionMinutesSinceHigh(asset: AssetArg): Indicator {
 export function PositionPeakPrice(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PositionPeakPrice" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * How much your position has gained or lost as a percentage since you opened it. Range: Unbounded (percentage).
@@ -2588,7 +2622,7 @@ export function PositionPeakPrice(asset: AssetArg): Indicator {
 export function PositionPercentChange(assets: AssetArg | AssetArg[]): Indicator {
   const d: Record<string, unknown> = { type: "PositionPercentChange" };
   setAssets(d, "targetAssets", assets);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The current dollar value of your position in one or more assets. Range: >= 0.
@@ -2597,7 +2631,7 @@ export function PositionPercentChange(assets: AssetArg | AssetArg[]): Indicator 
 export function PositionValue(assets: AssetArg | AssetArg[]): Indicator {
   const d: Record<string, unknown> = { type: "PositionValue" };
   setAssets(d, "targetAssets", assets);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The closing price from the previous trading session. It already has a one-session offset; wrapping it in Indicator Window Ago adds another lag rather than selecting that same previous close. Range: > 0.
@@ -2606,7 +2640,7 @@ export function PositionValue(assets: AssetArg | AssetArg[]): Indicator {
 export function PreviousClosingPrice(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PreviousClosingPrice" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The current market price of any asset. Range: > 0.
@@ -2615,7 +2649,7 @@ export function PreviousClosingPrice(asset: AssetArg): Indicator {
 export function Price(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "Price" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The dollar change in price since market open. Range: Unbounded.
@@ -2624,7 +2658,7 @@ export function Price(asset: AssetArg): Indicator {
 export function PriceChangeSinceOpen(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "PriceChangeSinceOpen" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The mean absolute deviation of an asset's price over a window. Similar to standard deviation but less sensitive to outliers. Range: >= 0.
@@ -2636,7 +2670,7 @@ export function PriceMeanAbsoluteDeviation(asset: AssetArg, length: number = 30,
   const d: Record<string, unknown> = { type: "PriceMeanAbsoluteDeviation" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Measures the percentage change in price between the current price and the price N periods ago. Range: Unbounded (percentage).
@@ -2648,7 +2682,7 @@ export function PriceRateOfChange(asset: AssetArg, length: number = 30, interval
   const d: Record<string, unknown> = { type: "PriceRateOfChange" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The standard deviation of an asset's closing price over a window. Measures price volatility. Range: >= 0.
@@ -2660,7 +2694,7 @@ export function PriceStandardDeviation(asset: AssetArg, length: number = 30, int
   const d: Record<string, unknown> = { type: "PriceStandardDeviation" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 export const PriceStdDev = PriceStandardDeviation;
 /**
@@ -2670,7 +2704,7 @@ export const PriceStdDev = PriceStandardDeviation;
 export function RebalanceDecisionMetric(metric: "allocationDrift" | "plannedTurnover" | "estimatedCost" | "expectedBenefit" | "netBenefit" = "netBenefit"): Indicator {
   const d: Record<string, unknown> = { type: "RebalanceDecisionMetric" };
   d["metric"] = metric;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Measures the speed and magnitude of recent price changes. Oscillates between 0 and 100. Range: 0 to 100.
@@ -2682,7 +2716,7 @@ export function RelativeStrengthIndex(asset: AssetArg, length: number = 30, inte
   const d: Record<string, unknown> = { type: "RelativeStrengthIndex" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 export const RSI = RelativeStrengthIndex;
 /**
@@ -2695,7 +2729,7 @@ export function RelativeVolume(asset: AssetArg, length: number = 14, interval: I
   const d: Record<string, unknown> = { type: "RelativeVolume" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * SMA/EMA window interval Day means elapsed calendar time, including closed exchange dates. TradingDay uses the exchange-session clock for exchange-traded assets and skips closed dates while preserving within-session time. For a conventional N-day stock moving average, author interval TradingDay unless the request explicitly specifies elapsed calendar days. An outer TradingDay lag does not change an inner Day average into an N-session average. Preserve an explicit calendar-day request as Day. Continuous-market daily windows use 24-hour Day intervals. A TradingDay window can still have a forming current reading: choose completed-session references separately when the signal requires confirmed closes. ChartBar periods and offsets already identify completed candles; preserve that clock instead of substituting a time-window average.
@@ -2707,7 +2741,7 @@ export function SimpleMovingAverage(asset: AssetArg, length: number = 30, interv
   const d: Record<string, unknown> = { type: "SimpleMovingAverage" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 export const SMA = SimpleMovingAverage;
 /**
@@ -2716,7 +2750,7 @@ export const SMA = SimpleMovingAverage;
 export function SquareRoot(operand: Indicator): Indicator {
   const d: Record<string, unknown> = { type: "SquareRoot" };
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Momentum oscillator comparing the close to the high-low range over N bars, with %K smoothing and a %D signal average. Readings above 80 are overbought, below 20 oversold. Range: 0 to 100.
@@ -2734,7 +2768,7 @@ export function Stochastic(asset: AssetArg, length: number = 14, interval: Inter
   d["smoothD"] = smoothD;
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * AI stock report rating: a fundamental-strength score from 1 to 5, higher is stronger, synthesizing revenue growth, profitability, balance sheet health, valuation and competitive positioning. Point-in-time: a backtest reads the rating in effect on each date. Works on a named ticker and on CANDIDATE inside a rebalance filter, rank or weight, e.g. gte(StockReport(CANDIDATE), Value(3.5)) for fundamentally strong stocks. Omit cadence for the yearly rating; pass Quarterly only when the user asks for quarterly ratings.
@@ -2745,7 +2779,7 @@ export function StockReport(asset: AssetArg, cadence?: "Annual" | "Quarterly"): 
   const d: Record<string, unknown> = { type: "StockReport" };
   setAsset(d, "targetAsset", asset);
   if (cadence !== undefined) d["cadence"] = cadence;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The total dollar amount across all matching orders within a window. Range: >= 0.
@@ -2761,7 +2795,7 @@ export function SumOrderAmount(side: Side, orderStatus: OrderStatus = "Filled", 
   d["orderStatus"] = orderStatus;
   setAssets(d, "targetAssets", assets);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The total number of shares across all matching orders within a window. Range: >= 0.
@@ -2777,7 +2811,7 @@ export function SumOrderQuantity(side: Side, orderStatus: OrderStatus = "Filled"
   d["orderStatus"] = orderStatus;
   setAssets(d, "targetAssets", assets);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * ATR trailing band that ratchets with the trend and flips sides on a close through it. The direction line reads +1 in an uptrend, -1 in a downtrend. Range: Price scale (value); +1 / -1 (direction).
@@ -2793,7 +2827,7 @@ export function Supertrend(asset: AssetArg, length: number = 10, interval: Inter
   d["multiplier"] = multiplier;
   d["line"] = line;
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The sum of the last N accepted observations of the inner indicator. Generic inputs append when the value changes; source-backed inputs use their own observation identities. Length counts retained observations rather than every evaluation tick.
@@ -2803,7 +2837,7 @@ export function TrailingSum(operand: Indicator, length: number = 4): Indicator {
   const d: Record<string, unknown> = { type: "TrailingSum" };
   d["length"] = length;
   d.indicators = [operand];
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The greatest of: current high minus low, |high − previous close|, or |low − previous close|. Measures single-period volatility. Range: >= 0.
@@ -2812,7 +2846,7 @@ export function TrailingSum(operand: Indicator, length: number = 4): Indicator {
 export function TrueRange(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "TrueRange" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The current percentage decline of the asset's market price from the highest price observed by this indicator. Tracks the underlying price independently of position state. Range: 0 to 100 (percentage).
@@ -2821,7 +2855,7 @@ export function TrueRange(asset: AssetArg): Indicator {
 export function UnderlyingMaxDrawdown(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "UnderlyingMaxDrawdown" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * A fixed numeric value. Useful as one side of a comparison.
@@ -2830,7 +2864,7 @@ export function UnderlyingMaxDrawdown(asset: AssetArg): Indicator {
 export function Value(value: number = 0): Indicator {
   const d: Record<string, unknown> = { type: "Value" };
   d["value"] = value;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Trading volume for the asset. It is the Fundamental indicator with its metric preset to Volume, on the same pipeline and data sources. Keep the metric at Volume: any other metric returns that fundamental metric instead of volume. Range: >= 0.
@@ -2841,7 +2875,7 @@ export function Volume(asset: AssetArg, metric: FundamentalMetric = "volume"): I
   const d: Record<string, unknown> = { type: "Volume" };
   setAsset(d, "targetAsset", asset);
   d["metric"] = metric;
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The average price weighted by volume throughout the trading session. A key intraday benchmark. Range: > 0.
@@ -2850,7 +2884,7 @@ export function Volume(asset: AssetArg, metric: FundamentalMetric = "volume"): I
 export function VWAP(asset: AssetArg): Indicator {
   const d: Record<string, unknown> = { type: "VWAP" };
   setAsset(d, "targetAsset", asset);
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * Momentum oscillator placing the close within the high-low range over N bars, on a -100 to 0 scale. Above -20 is overbought, below -80 oversold. Range: -100 to 0.
@@ -2862,14 +2896,14 @@ export function WilliamsR(asset: AssetArg, length: number = 14, interval: Interv
   const d: Record<string, unknown> = { type: "WilliamsR" };
   setAsset(d, "targetAsset", asset);
   d.window = { length: length, interval: interval };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 /**
  * The current year.
  */
 export function Year(): Indicator {
   const d: Record<string, unknown> = { type: "Year" };
-  return d as unknown as Indicator;
+  return asIndicator(d);
 }
 
 // ---- generated job builders ----
