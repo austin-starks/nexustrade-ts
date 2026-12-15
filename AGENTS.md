@@ -297,7 +297,7 @@ pair.
 <details>
 <summary><b>Screen stocks in plain language</b></summary>
 
-Market data is available only through the natural-language screener.
+Use the screener for stocks and `researchHyperliquid` for wallet activity.
 
 ```ts
 const screen = await client.createNlScreen(

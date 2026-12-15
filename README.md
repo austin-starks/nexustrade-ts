@@ -792,6 +792,30 @@ Branch on `result.outcome`, not on status alone:
 
 This method spends LLM credits.
 
+## Hyperliquid wallet research
+
+Rank wallets by gross closed P&L for a completed UTC week on one perpetual market.
+Use a registered account with read scope. The built-in client allows 100 seconds for retrospective queries by default. An explicit request timeout overrides this.
+
+```ts
+const client = NexusTradeClient.fromEnvironment();
+const results = await client.researchHyperliquid({
+  dataset: "research", coin: "xyz:NVDA", days: 7,
+  through: Date.UTC(2026, 11, 14) - 1, limit: 5,
+});
+```
+
+Use `view="fills"` with a wallet from the result and set `manifestSha256` to
+`provenance.manifestSha256` from the ranking. Keep the same dates and pin
+when paginating with `offset`. Historical results cannot establish leverage,
+net returns, or when a strategy could have known about a trade.
+
+For monitored wallets, use `dataset="tracked"` with an optional `asOf`
+in epoch milliseconds. Check `truncated` before interpreting a ranking.
+Creating a managed indicator requires write scope, a stable idempotency key
+and continuous live coverage for every selected wallet. Missing coverage
+returns a conflict. Creating an indicator never places orders.
+
 ## Congressional trades
 
 House and Senate stock disclosures (STOCK Act periodic transaction reports) are
@@ -1024,6 +1048,8 @@ is missing here, so this list cannot drift from the code.
 | Method                                                                      | Purpose                                            |
 | --------------------------------------------------------------------------- | -------------------------------------------------- |
 | `createCustomIndicator(spec, { idempotencyKey })`                           | Create a series, optionally seeded                 |
+| `researchHyperliquid(query)` | Read tracked wallets or a retrospective snapshot |
+| `createHyperliquidIndicator(input, { idempotencyKey })` | Create a managed wallet signal |
 | `listCustomIndicators(options)`                                             | List owned series                                  |
 | `getCustomIndicator(id)`                                                    | Read one, with its point count and range           |
 | `appendCustomIndicatorPoints(id, points, { idempotencyKey })`               | Add points                                         |
@@ -1219,9 +1245,8 @@ configures its own timeout, so passing both throws.
 ## Scope
 
 Portfolio drafting, backtesting, optimization, walk-forward studies, and the
-natural-language screener, versioned under `/api/v1/nexustrade`. Market data is
-available only through the natural-language screener. Congressional trade
-disclosures are the exception: they are read from `/api/political-disclosures`
+natural-language screener, versioned under `/api/v1/nexustrade`. Use the screener for stock data
+and Hyperliquid research for wallet activity. Congressional disclosures come from `/api/political-disclosures`
 (see [Congressional trades](#congressional-trades)).
 The full surface requires a registered API key; anonymous workspaces are limited
 to portfolio authoring/forking, backtests, and programmatic agent/chat calls.

@@ -1296,3 +1296,27 @@ describe("Wave 2 SDK hardening regressions", () => {
     );
   });
 });
+
+it("keeps Hyperliquid observation clocks separate and keys signal creation", async () => {
+  const indicator = { customIndicatorId: "ci-1" };
+  const transport = new FakeTransport([{ wallets: [] }, { fills: [] }, { indicator }]);
+  const client = new NexusTradeClient({ transport });
+  const wallet = "0x" + "a".repeat(40);
+  await client.researchHyperliquid({ dataset: "tracked", coin: "BTC", asOf: 1000 });
+  const page = {
+    dataset: "research", coin: "BTC", through: 86399999, view: "fills",
+    wallet, manifestSha256: "b".repeat(64), offset: 0,
+  } as const;
+  await client.researchHyperliquid(page);
+  const recipe = {
+    name: "Flow", coin: "BTC", wallets: [wallet], metric: "netFlow", windowMinutes: 10,
+  } as const;
+  const result = await client.createHyperliquidIndicator(recipe, { idempotencyKey: "flow-1" });
+  assert.deepEqual(transport.calls[0]?.body, { dataset: "tracked", coin: "BTC", asOf: 1000 });
+  assert.equal(transport.calls[1]?.path, "hyperliquid/research");
+  assert.deepEqual(transport.calls[1]?.body, page);
+  assert.deepEqual(transport.calls[2], {
+    method: "POST", path: "custom-indicators/hyperliquid", body: recipe, idempotencyKey: "flow-1",
+  });
+  assert.deepEqual(result, indicator);
+});
