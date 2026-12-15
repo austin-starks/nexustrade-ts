@@ -1320,3 +1320,14 @@ it("keeps Hyperliquid observation clocks separate and keys signal creation", asy
   });
   assert.deepEqual(result, indicator);
 });
+
+it("continues a pinned Hyperliquid ranking without requesting fills", async () => {
+  const transport = new FakeTransport([{ wallets: [] }]);
+  const client = new NexusTradeClient({ transport });
+  const page = {
+    dataset: "research", coin: "BTC", through: 86399999, view: "wallets",
+    manifestSha256: "b".repeat(64), offset: 50,
+  } as const;
+  await client.researchHyperliquid(page);
+  assert.deepEqual(transport.calls[0]?.body, page);
+});

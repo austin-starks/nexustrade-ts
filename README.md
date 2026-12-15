@@ -807,7 +807,8 @@ const results = await client.researchHyperliquid({
 
 Use `view="fills"` with a wallet from the result and set `manifestSha256` to
 `provenance.manifestSha256` from the ranking. Keep the same dates and pin
-when paginating with `offset`. Historical results cannot establish leverage,
+when paginating either wallet rankings or fills. Set `offset` to the number
+of rows already read. Historical results cannot establish leverage,
 net returns, or when a strategy could have known about a trade.
 
 For monitored wallets, use `dataset="tracked"` with an optional `asOf`
