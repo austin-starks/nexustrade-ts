@@ -174,8 +174,9 @@ describe("disable switch", () => {
 
 describe("laziness", () => {
   it("does not touch the filesystem when the environment answers", () => {
-    // With both variables set, constructing a client must not walk up to 32
-    // directories looking for a file it will never consult.
+    // run_compute always has both variables injected. Constructing a client
+    // there must not walk up to 32 directories looking for a file it will never
+    // consult.
     const lazy = new LazyDotenv();
     withEnv({ NEXUSTRADE_API_KEY: "sk-injected" }, () => {
       assert.equal(environmentValue("NEXUSTRADE_API_KEY", lazy), "sk-injected");
