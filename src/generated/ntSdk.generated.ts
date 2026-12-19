@@ -351,6 +351,7 @@ export interface RebalanceOptionAction {
   limit?: number;
   totalBudget?: DeploymentBudget;
   perNameAllocation?: OptionAllocation;
+  maxPerUnderlyingPercent?: number;
   sizingMode?: "fixedPerName" | "proportionalToWeight" | "proportionalToWeightWholeContracts";
   positionScope?: RebalanceOptionPositionScope;
   sleeves?: RebalanceOptionSleeve[];
