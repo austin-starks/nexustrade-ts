@@ -86,6 +86,11 @@ export interface ExpirationSelector {
  * distanceType "strike": distance is the strike price itself, traded exactly or not at all.
  * On OpenOption legs distance may be an Indicator evaluated when the strategy fires,
  * e.g. OptionSpreadLegStrike(...) to reuse a held spread's strike.
+ * percent and dollars measure from the stock price, never from another leg. To set a leg from
+ * another leg of the same order use OrderLegStrike(legIndex), counting legs from 0: a long put
+ * exactly $5 below the short put in legs[0] is
+ * { distanceType: "strike", distance: Minus(OrderLegStrike(0), Value(5)) }. Prefer distanceType
+ * "strike" for these: the other types still measure from the stock price, which can move first.
  */
 export interface StrikeSelector { distanceType: StrikeDistanceType; distance: number | Indicator }
 /** Search window when the primary strike is unaffordable / missing. */
@@ -2501,6 +2506,15 @@ export function OptionUnrealizedPnL(underlying: string, optionType: OptionType, 
   d["spreadType"] = spreadType;
   if (minDte !== undefined) d["minDte"] = minDte;
   if (maxDte !== undefined) d["maxDte"] = maxDte;
+  return asIndicator(d);
+}
+/**
+ * Returns the strike chosen for another leg of the option order being opened. Use it as an option leg's strike distance to set one leg from another, for example a long put $5 below the short put, whatever strike the short put lands on. Leg Index is the leg's position in the order, starting at 0. It can only be used in an option leg's strike, and only with Plus, Minus, Multiply, Divide, Max, Min, Negative and Absolute Value. Range: 0 to ∞ (strike price in dollars).
+ * @param legIndex Which leg of this order to read. The first leg is 0.
+ */
+export function OrderLegStrike(legIndex: number): Indicator {
+  const d: Record<string, unknown> = { type: "OrderLegStrike" };
+  d["legIndex"] = legIndex;
   return asIndicator(d);
 }
 /**
