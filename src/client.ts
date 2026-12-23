@@ -622,6 +622,7 @@ export class HttpTransport
   readonly #apiKey?: string;
   readonly #baseUrl: string;
   readonly #timeoutSeconds: number;
+  readonly #archiveTimeoutSeconds: number;
   #workspaceSession?: string;
   #bootstrapPromise?: Promise<string>;
 
@@ -638,6 +639,8 @@ export class HttpTransport
     this.#apiKey = options.apiKey;
     this.#baseUrl = options.baseUrl;
     this.#timeoutSeconds = timeoutSeconds;
+    // 90 seconds for a queued lake read plus transfer overhead.
+    this.#archiveTimeoutSeconds = options.timeoutSeconds ?? 100;
     this.#workspaceSession = options.workspaceSession;
   }
 
@@ -822,7 +825,8 @@ export class HttpTransport
     if (options.idempotencyKey !== undefined) {
       headers["Idempotency-Key"] = options.idempotencyKey;
     }
-    return this.#send(method, url, headers, payload);
+    const archive = path === "hyperliquid/research" && options.body?.dataset === "research";
+    return this.#send(method, url, headers, payload, archive ? this.#archiveTimeoutSeconds : this.#timeoutSeconds);
   }
 
   async getPublicApi(path: string): Promise<JsonObject> {
@@ -838,12 +842,13 @@ export class HttpTransport
     method: string,
     url: string,
     headers: Record<string, string>,
-    payload?: string
+    payload?: string,
+    timeoutSeconds = this.#timeoutSeconds
   ): Promise<JsonObject> {
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
-      this.#timeoutSeconds * 1000
+      timeoutSeconds * 1000
     );
     try {
       let currentUrl = url;
@@ -1067,6 +1072,52 @@ export interface CustomIndicatorPointInput {
   assetType?: string;
   availableAt?: string | Date;
   [field: string]: unknown;
+}
+
+export const HyperliquidRanking = {
+  GrossClosedPnl: "grossClosedPnl",
+  NetClosedPnl: "netClosedPnl",
+  Fills: "fills",
+  ActiveDays: "activeDays",
+  Volume: "volume",
+} as const;
+
+export type HyperliquidQuery = {
+  coin: string;
+  days?: number;
+  limit?: number;
+  through?: number;
+} & (
+  | { dataset: "tracked"; view?: "wallets" | "fills" | "behavior" | "consensus"; asOf?: number; wallet?: string }
+  | ({ dataset: "research"; through: number; manifestSha256?: string } & (
+      | {
+          view?: "wallets";
+          ranking?: (typeof HyperliquidRanking)[keyof typeof HyperliquidRanking];
+          minFills?: number;
+          minActiveDays?: number;
+        }
+      | { view: "fills"; wallet: string }
+    ) & (
+      | { offset?: 0 }
+      | { manifestSha256: string; offset?: number }
+    ))
+);
+
+export const HyperliquidMetric = {
+  LongConsensus: "longConsensus",
+  ShortConsensus: "shortConsensus",
+  NetFlow: "netFlow",
+  Trades: "trades",
+  Position: "position",
+  RealizedPnl: "realizedPnl",
+} as const;
+
+export interface HyperliquidIndicatorInput {
+  name: string;
+  coin: string;
+  wallets: readonly string[];
+  metric: (typeof HyperliquidMetric)[keyof typeof HyperliquidMetric];
+  windowMinutes: number;
 }
 
 export interface CustomIndicatorInput {
@@ -1773,6 +1824,24 @@ export class NexusTradeClient {
       ...(await this.getCustomIndicator(customIndicatorId)),
       upload,
     };
+  }
+
+  /** Tracked evidence uses asOf. Retrospective snapshots end at a UTC day boundary. */
+  async researchHyperliquid(query: HyperliquidQuery): Promise<JsonObject> {
+    return this.transport.request("POST", "hyperliquid/research", { body: { ...query } });
+  }
+
+  /** Create managed Custom Data for live wallets with continuous coverage. */
+  async createHyperliquidIndicator(
+    input: HyperliquidIndicatorInput,
+    options: { idempotencyKey: string }
+  ): Promise<JsonObject> {
+    return customIndicatorOf(
+      await this.transport.request("POST", "custom-indicators/hyperliquid", {
+        body: { ...input, wallets: [...input.wallets] },
+        idempotencyKey: options.idempotencyKey,
+      })
+    );
   }
 
   /** List the custom data sources this account owns. */

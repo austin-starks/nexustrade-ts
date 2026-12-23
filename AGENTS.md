@@ -297,7 +297,7 @@ pair.
 <details>
 <summary><b>Screen stocks in plain language</b></summary>
 
-Market data is available only through the natural-language screener.
+Use the screener for stocks and `researchHyperliquid` for wallet activity.
 
 ```ts
 const screen = await client.createNlScreen(
@@ -353,6 +353,7 @@ All failures throw `NexusTradeApiError` with a stable `.status`, `.code`, and
 | `idempotency_conflict` | Same key, different payload. Version the key. |
 | `idempotency_in_progress` | Same key, first call still running. Wait and re-read; never resubmit. |
 | `rate_limit_exceeded` | Back off and retry. |
+| `queue_full` | A busy agent run already holds 10 waiting messages. Retry once it reads them. |
 | `operation_timeout` | Job still running. Re-poll the same id; never resubmit. |
 
 `status === 0` means no HTTP status applies: the request never reached the API

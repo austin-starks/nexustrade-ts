@@ -1296,3 +1296,50 @@ describe("Wave 2 SDK hardening regressions", () => {
     );
   });
 });
+
+it("keeps Hyperliquid observation clocks separate and keys signal creation", async () => {
+  const indicator = { customIndicatorId: "ci-1" };
+  const transport = new FakeTransport([{ wallets: [] }, { fills: [] }, { indicator }]);
+  const client = new NexusTradeClient({ transport });
+  const wallet = "0x" + "a".repeat(40);
+  await client.researchHyperliquid({ dataset: "tracked", coin: "BTC", asOf: 1000 });
+  const page = {
+    dataset: "research", coin: "BTC", through: 86399999, view: "fills",
+    wallet, manifestSha256: "b".repeat(64), offset: 0,
+  } as const;
+  await client.researchHyperliquid(page);
+  const recipe = {
+    name: "Flow", coin: "BTC", wallets: [wallet], metric: "netFlow", windowMinutes: 10,
+  } as const;
+  const result = await client.createHyperliquidIndicator(recipe, { idempotencyKey: "flow-1" });
+  assert.deepEqual(transport.calls[0]?.body, { dataset: "tracked", coin: "BTC", asOf: 1000 });
+  assert.equal(transport.calls[1]?.path, "hyperliquid/research");
+  assert.deepEqual(transport.calls[1]?.body, page);
+  assert.deepEqual(transport.calls[2], {
+    method: "POST", path: "custom-indicators/hyperliquid", body: recipe, idempotencyKey: "flow-1",
+  });
+  assert.deepEqual(result, indicator);
+});
+
+it("continues a pinned Hyperliquid ranking without requesting fills", async () => {
+  const transport = new FakeTransport([{ wallets: [] }]);
+  const client = new NexusTradeClient({ transport });
+  const page = {
+    dataset: "research", coin: "BTC", through: 86399999, view: "wallets",
+    manifestSha256: "b".repeat(64), offset: 50,
+  } as const;
+  await client.researchHyperliquid(page);
+  assert.deepEqual(transport.calls[0]?.body, page);
+});
+
+it("keeps ranking filters and the revision on retrospective wallet pages", async () => {
+  const transport = new FakeTransport([{ wallets: [] }]);
+  const client = new NexusTradeClient({ transport });
+  const page = {
+    dataset: "research", coin: "BTC", days: 90, through: 86399999999,
+    ranking: "volume", minFills: 250, minActiveDays: 18,
+    manifestSha256: "b".repeat(64), offset: 50,
+  } as const;
+  await client.researchHyperliquid(page);
+  assert.deepEqual(transport.calls[0]?.body, page);
+});
