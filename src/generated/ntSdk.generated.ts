@@ -84,13 +84,17 @@ export interface ExpirationSelector {
 /**
  * Calls: positive distance = OTM (higher strike). Puts: positive = OTM (lower strike). 0 = ATM. Delta = absolute target delta.
  * distanceType "strike": distance is the strike price itself, traded exactly or not at all.
+ * distanceType "nearestStrike": distance is a target strike price; the nearest listed strike is traded.
  * On OpenOption legs distance may be an Indicator evaluated when the strategy fires,
  * e.g. OptionSpreadLegStrike(...) to reuse a held spread's strike.
  * percent and dollars measure from the stock price, never from another leg. To set a leg from
  * another leg of the same order use OrderLegStrike(legIndex), counting legs from 0: a long put
  * exactly $5 below the short put in legs[0] is
- * { distanceType: "strike", distance: Minus(OrderLegStrike(0), Value(5)) }. Prefer distanceType
- * "strike" for these: the other types still measure from the stock price, which can move first.
+ * { distanceType: "strike", distance: Minus(OrderLegStrike(0), Value(5)) }, and one 10% below it is
+ * { distanceType: "nearestStrike", distance: Multiply(OrderLegStrike(0), Value(0.9)) }, because that
+ * price is often between listed strikes. Never use percent or dollars for these: they still measure
+ * from the stock price. RebalanceOption template legs accept a number or arithmetic over numbers
+ * and OrderLegStrike, and no other indicator.
  */
 export interface StrikeSelector { distanceType: StrikeDistanceType; distance: number | Indicator }
 /** Search window when the primary strike is unaffordable / missing. */
@@ -149,10 +153,10 @@ export type LegConfigBase = {
   greekFilter?: GreekFilter;
   liquidityFilter?: LiquidityFilter;
 };
-/** Percent/dollars/exact strike — fallback optional. distance may be an Indicator on OpenOption legs. */
+/** Percent/dollars/strike price — fallback optional. distance may be an Indicator; see StrikeSelector. */
 export type LegConfigPercentOrDollars = LegConfigBase & {
   distance: number | Indicator;
-  distanceType?: "percent" | "dollars" | "strike";
+  distanceType?: "percent" | "dollars" | "strike" | "nearestStrike";
   fallbackDistance?: number;
   fallbackDistanceType?: "percent" | "dollars";
   fallbackStrikeSelector?: StrikeSelector;
@@ -494,7 +498,7 @@ export type AllocationType = "percent of portfolio" | "percent of buying power" 
 export type OptionAllocationType = "dollars" | "percent of portfolio" | "percent of buying power" | "contracts" | "percent of realized premium";
 export type DeploymentBudgetType = "dollars" | "percent of portfolio";
 export type ExpirationPreference = "nearest" | "middle" | "furthest";
-export type StrikeDistanceType = "percent" | "dollars" | "delta" | "strike";
+export type StrikeDistanceType = "percent" | "dollars" | "delta" | "strike" | "nearestStrike";
 export type StrikeRangeIteration = "OTMToITM" | "ITMToOTM";
 export type ExpirationRangeIteration = "ShortestFirst" | "LongestFirst";
 export type CloseQuantityType = "all" | "contracts" | "percent";
