@@ -1003,6 +1003,11 @@ export const sleeve = (config: {
 export const rebalanceOption = (config: Omit<RebalanceOptionAction, "type">): RebalanceOptionAction =>
   compact({ type: "RebalanceOption", ...config }) as RebalanceOptionAction;
 
+/**
+ * Closes a position when its P/L, as a percent, is >= minPnlPercent OR <= maxPnlPercent.
+ * A loss is negative: take profit at +50% is { minPnlPercent: 50 }, and a stop at a 200% loss is
+ * { maxPnlPercent: -200 }. { maxPnlPercent: 200 } would close every position that is not up more than 200%.
+ */
 export const pnlTrigger = (bounds: { minPnlPercent?: number; maxPnlPercent?: number }): CloseOptionTrigger =>
   compact({ type: "pnl", ...bounds }) as CloseOptionTrigger;
 export const dteTrigger = (bounds: { minDte?: number; maxDte?: number }): CloseOptionTrigger =>
